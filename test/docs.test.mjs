@@ -219,7 +219,7 @@ test('contributor docs: no dashes, links resolve, no personal data, private repo
 });
 
 test('DOCS-CONSISTENCY: the README counts the subcommands the dispatcher has', () => {
-  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen'];
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
   const m = README.match(/The CLI surface is (\w+) subcommands/);
   assert.ok(m, 'the README states how many subcommands there are');
   assert.equal(m[1], words[actualSubcommands().length], `the README says ${m[1]}; the dispatcher has ${actualSubcommands().length}`);
