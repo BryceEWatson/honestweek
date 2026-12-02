@@ -199,3 +199,10 @@ test('the failed-to-load summary reads with Windows line ends, and only on its o
   assert.equal(parseTestSummary('see Test Files  1 failed (1)\nTests  no tests\n'), null);
   assert.equal(parseTestSummary(' Test Files  1 failed (1)\n Tests\n no tests\n'), null);
 });
+
+test('a stash drop after a stash apply on the same line is not counted as undoing work', () => {
+  assert.equal(isRevertCommand('git stash apply abc123 && git stash drop stash@{0}'), false);
+  assert.equal(isRevertCommand('git -C r stash apply x; git -C r stash drop'), false);
+  assert.equal(isRevertCommand('git stash drop'), true, 'a drop on its own throws the stash away');
+  assert.equal(isRevertCommand('git stash drop && git stash apply x'), true, 'a drop before the apply still throws one away');
+});

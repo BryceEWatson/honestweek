@@ -11,14 +11,14 @@
 import { setConfigLookup } from '../lib/config-lookup.mjs';
 import { commandForm, setCommandForm } from '../lib/invocation.mjs';
 
-const SUBCOMMANDS = ['init', 'discover', 'build', 'validate', 'harvest', 'preview', 'prompts', 'digest', 'mine', 'history', 'view', 'status', 'find', 'replay', 'problems', 'goals', 'brief', 'waiting'];
+const SUBCOMMANDS = ['init', 'discover', 'build', 'validate', 'harvest', 'preview', 'prompts', 'digest', 'mine', 'history', 'view', 'status', 'find', 'replay', 'problems', 'goals', 'brief', 'waiting', 'ai-use'];
 /** The module a command runs from, where it isn't lib/<command>.mjs. */
 const MODULE = { find: 'ask', replay: 'ask', problems: 'ask', goals: 'ask', brief: 'ask', waiting: 'ask' };
 
 // Subcommands that parse `--help` themselves and print their own richer text.
 // Everything else is served by COMMAND_HELP below, BEFORE the handler is
 // imported, because asking for help must never read a session log or write a file.
-const SELF_HELP = new Set(['prompts', 'digest', 'preview', 'mine', 'view', 'find', 'replay', 'problems', 'goals', 'brief', 'waiting']);
+const SELF_HELP = new Set(['prompts', 'digest', 'preview', 'mine', 'view', 'find', 'replay', 'problems', 'goals', 'brief', 'waiting', 'ai-use']);
 
 /** Each command's help, with `cmd` the command as the person typed it (lib/invocation.mjs). */
 const COMMAND_HELP = (cmd) => ({
@@ -221,6 +221,10 @@ Commands:
   waiting     List what's waiting on you across every project's sessions:
               unanswered asks, stalled sessions, pull requests no session
               came back to, and commits never pushed.
+  ai-use      Report how a company used one AI system (Claude or Microsoft 365
+              Copilot) from that system's own exported records: what it can
+              reach, activity by week, warning signs and a fix list. Counts
+              and patterns only. Add --demo to see one on made-up records.
 
 Options:
   -h, --help  Show this help.

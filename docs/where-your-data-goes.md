@@ -23,6 +23,7 @@ A few terms used below:
 | `/honestweek` (the weekly summary in Claude Code) | A redacted draft of last week's Claude Code sessions, plus what each command prints | Yes: Claude reads all of it and writes the summary from the draft |
 | `find`, `replay`, `problems`, `goals`, `brief`, `waiting`, and the find skill | Your session logs, goal list and repositories, into memory on your machine | Only when an agent runs them: it reads what they print, redacted the way the page shows it |
 | `init`, `discover`, `build` on their own | Your git settings, repositories and logs | No. Run through `/honestweek`, Claude sees what they print |
+| `ai-use` | Only the export files you name: a company's Claude or Microsoft 365 Copilot records | No. If an agent runs it, it sees what the command prints: counts and the report's path |
 
 ## `honestweek view`: nothing goes to an AI unless you ask
 
@@ -112,6 +113,10 @@ Both work only while Include /insights is on, and each asks you to confirm first
 `brief` works the same way for one pull request. Run in a terminal, nothing reaches an AI. An agent that runs it reads the brief, redacted the same way: the pull request's commits and files, your prompts and the agent's claims among its steps, the checks they ran, and its findings. It has no option for private text, reads git only on your machine, and writes nothing apart from `--demo`'s made-up week, as above. Typing `/honestweek brief <PR>` runs it through the weekly skill's `brief` flow, and Claude reads what it prints. The flow tells Claude to ask before it runs `gh pr view`, which reaches GitHub, and the skill pre-approves only honestweek's own CLI, so Claude Code asks you too unless your own permission settings already allow `gh`. In Codex, your approval settings decide. The find skill doesn't run it.
 
 In Claude Code, the find skill lets Claude run those four and `waiting` without asking each time, and nothing else: starting the page for a link (`view`) asks you first, and it never runs `init`, `build` or anything that writes. After a list of problems, that ask is one word at the end of the answer (`links`). On your yes, it starts `view --no-open` once, in the background, on the same dates or demo week the answer read, and gives you one address per problem. Each is on `127.0.0.1`, carries its own one-time code (never the run's key), and opens the replay zoomed to that problem with Show private text off. The page keeps running on your machine until it's stopped, and nothing in a link leaves it unless you paste it somewhere. In Codex, the skill tells it the same, but your Codex approval settings decide what it runs without asking, and the same text goes to OpenAI's model instead of Claude.
+
+## `ai-use`: a company's AI records
+
+`ai-use` reads only the export files you name: a Claude audit log, organisation data export or spend report, or a Microsoft Purview audit-log export. It reads them on your machine, sends nothing, and writes one report holding counts and patterns, with no names, addresses or message text, after a scrub that refuses to write if it finds any. Run in a terminal, nothing reaches an AI. If you ask Claude or Codex to run it, the agent sees what the command prints, which is a line of counts and the report's path, and then the report too if it opens it. The records themselves stay where you keep them. [docs/ai-use.md](ai-use.md) says what each input holds and what the report can't see.
 
 ## What honestweek itself sends
 

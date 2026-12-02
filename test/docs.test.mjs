@@ -127,7 +127,7 @@ test('the sample output snippets show a status badge and a receipt on every rend
 
 test('DOCS-CONSISTENCY: documented subcommands match the dispatcher, with no phantom commands', () => {
   const subs = actualSubcommands();
-  assert.deepEqual(subs.sort(), ['brief', 'build', 'digest', 'discover', 'find', 'goals', 'harvest', 'history', 'init', 'mine', 'preview', 'problems', 'prompts', 'replay', 'status', 'validate', 'view', 'waiting']);
+  assert.deepEqual(subs.sort(), ['ai-use', 'brief', 'build', 'digest', 'discover', 'find', 'goals', 'harvest', 'history', 'init', 'mine', 'preview', 'problems', 'prompts', 'replay', 'status', 'validate', 'view', 'waiting']);
   for (const s of subs) assert.ok(README.includes(`honestweek.mjs ${s}`) || README.includes(`honestweek ${s}`), `README documents the ${s} command`);
   // there is no distil/verify/emit SUBCOMMAND — the docs must not invent one
   for (const phantom of ['distil', 'verify', 'emit']) {

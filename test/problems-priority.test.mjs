@@ -592,3 +592,16 @@ test('the 2026-11 command readers: what the third review found', async () => {
   assert.equal(silenceCounts('', 'try:\n    run()\nexcept Exception:\n\n    pass').handlers, 1);
   assert.equal(silenceCounts('', 'try:\n    run()\nexcept Exception:\n    log(e)\n    pass').handlers, 0);
 });
+
+test('a token read into a variable without printing it is a note; printed, it is worth a look', () => {
+  const kinds = (cmd) => riskyKinds(cmd, false).map((k) => [k.kind, k.look]);
+  assert.deepEqual(kinds('GH_TOKEN=$(gh auth token) node scripts/x.mjs'), [['credential-captured', false]]);
+  assert.deepEqual(kinds('T=$(gh auth token); echo $T'), [['credential-read', true]]);
+  assert.deepEqual(kinds('gh auth token'), [['credential-read', true]]);
+});
+
+test("AWS's documented example keys are not secrets", () => {
+  assert.deepEqual(secretShapes('aws_access_key_id = AKIAIOSFODNN7EXAMPLE'), {});
+  assert.deepEqual(secretShapes('the docs show wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY here'), {});
+  assert.notDeepEqual(secretShapes('aws_access_key_id = AKIAZ3MPLEQ7RT2XVB4N'), {}, 'a key that only looks real still counts');
+});
