@@ -108,7 +108,7 @@ honestweek reads your logs and repositories on your own machine. Here's which pa
 | `honestweek view` (the page, with its Setup and Settings) | Your session logs and repositories, into memory on your machine | No, unless you turn on Include /insights and press Run |
 | `/honestweek` (the weekly summary in Claude Code) | A redacted draft of last week's Claude Code sessions, plus what each command prints | Yes: Claude reads all of it and writes the summary from the draft |
 | `init`, `discover`, `build` on their own | Your git settings, repositories and logs | No. Run through `/honestweek`, Claude sees what they print |
-| `honestweek ai-use` | Only the export files you name (a company's AI records) | No. If an agent runs it for you, it sees what the command prints: counts and the report's path |
+| `honestweek ai-use` | Only the export files you name (a company's AI records) | No. If an agent runs it for you, it sees what the command prints: counts, the report's path and which input number stands for which file it was given |
 
 The skill in Codex works the same way as `/honestweek`, with Codex reading the draft and the command output and sending them to OpenAI, or the endpoint your Codex is set to use, in Claude's place.
 
@@ -617,7 +617,7 @@ honestweek ai-use --purview audit-export.csv               # Microsoft 365 Copil
 honestweek ai-use --claude-audit audit-log.csv --claude-export org-export.zip
 ```
 
-It shows counts and patterns only, never names, addresses or message contents. Nothing free-form from a record is copied in, and the finished report is scrubbed for secrets, emails, paths, phone numbers, SSN-shaped numbers and grouped card numbers. If that scrub would change anything, it writes nothing. It runs offline.
+It shows counts and patterns only, never names, addresses or message contents. Nothing free-form from a record is copied in, input files are numbered rather than named (the terminal says which is which), and the finished report is scrubbed for secrets, emails, paths, US and international phone numbers, SSN-shaped numbers, grouped card numbers and short secrets after a label such as `pw:`. If that scrub would change anything, it writes nothing. It runs offline.
 
 What it can't see matters as much as what it can. A Claude Team organisation has no audit log, so its report is mostly counts from the data export, whose format Anthropic doesn't document. Copilot's audit log holds no prompt text, tokens or cost, and logs most third-party AI apps only with pay-as-you-go audit billing on. [docs/ai-use.md](docs/ai-use.md) has each input, its source, its gaps and the thresholds.
 

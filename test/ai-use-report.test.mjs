@@ -180,7 +180,7 @@ test('a report the scrub would change is refused, not written half-hidden', () =
   const { copilot, dir } = demoInputs();
   const out = join(dir, 'never.md');
   const r = buildReport({ inputs: copilot, out, config: { redaction: { terms: ['purview'] } } });
-  assert.equal(r.ok, false, 'the input file name holds a private word');
+  assert.equal(r.ok, false, "the report's own words hold a private word");
   assert.equal(existsSync(out), false);
 });
 
@@ -266,9 +266,10 @@ test('the Copilot address sign speaks of use, not sign-ins', () => {
 
 test('a private word with an HTML-special character is caught in the HTML report too', () => {
   const { dir } = demoInputs();
-  const path = join(dir, 'private&client.csv');
+  const path = join(dir, 'p.csv');
   writeFileSync(path, demoPurviewCsv());
-  const inputs = [readPurview(path)];
+  // The report names no input file, so the private word rides in on the input's label instead.
+  const inputs = [readPurview(path, { label: 'private&client' })];
   for (const ext of ['html', 'md', 'json']) {
     const r = buildReport({ inputs, out: join(dir, `r.${ext}`), config: { redaction: { terms: ['private&client'] } } });
     assert.equal(r.ok, false, ext);
