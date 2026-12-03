@@ -621,6 +621,8 @@ It shows counts and patterns only, never names, addresses or message contents. N
 
 What it can't see matters as much as what it can. A Claude Team organisation has no audit log, so its report is mostly counts from the data export, whose format Anthropic doesn't document. Copilot's audit log holds no prompt text, tokens or cost, and logs most third-party AI apps only with pay-as-you-go audit billing on. [docs/ai-use.md](docs/ai-use.md) has each input, its source, its gaps and the thresholds.
 
+It's only ever run on made-up records (its demo and its tests), never a real company's export, so its warning signs haven't been measured against real use. The Claude Team input reads an export whose format Anthropic doesn't document field by field. The [measurement on real logs](docs/research/2026-12-02-security-rules-measured.md) that shipped with it covers honestweek's security rules for coding sessions, not these flags: I read each of 128 findings from two weeks of my own logs and judged whether it read its log correctly, and most were routine branch and folder deletes.
+
 ## Config reference
 
 ### Where honestweek finds your config

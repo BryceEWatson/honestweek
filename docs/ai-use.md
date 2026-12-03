@@ -6,6 +6,8 @@
 
 It's separate from the rest of honestweek, which reports on your own coding sessions, and from the `client` output, which reports work you did for a client. This one reads a client's records about their own staff.
 
+How far it's been checked: `ai-use` has only ever run on made-up records (its demo and its test fixtures), never on a real company's export, so its warning signs and thresholds haven't been measured against real use. The Claude Team input reads an organisation export whose format Anthropic doesn't document field by field, so without a field map the report can only count what it finds. The measurement on real logs that shipped alongside it is about something else: [honestweek's security rules for coding sessions](research/2026-12-02-security-rules-measured.md) (the `problems` checks), not these flags. For those I read each of 128 findings from two weeks of my own Claude Code and Codex logs and judged whether it read its log correctly. Most were routine branch and folder deletes.
+
 ## Try it
 
 ```bash
