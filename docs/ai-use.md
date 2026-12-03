@@ -2,7 +2,7 @@
 
 ## In plain terms
 
-`honestweek ai-use` writes a report on how a company used one AI system, Claude or Microsoft 365 Copilot, from the records that system lets an administrator export. It says what the AI could reach, how much it was used each week, which warning signs from the FBI's November 2026 alert on AI-driven intrusions the records show, and what to fix first. It reports counts and patterns only: no names, email or network addresses, file names or message contents. It runs on your machine with no network call, and every flag links to the lines in the export it came from.
+`honestweek ai-use` writes a report on how a company used one AI system, Claude or Microsoft 365 Copilot, from the records that system lets an administrator export. It says what the AI could reach, how much it was used each week, which warning signs from the FBI's November 2026 alert on AI-driven intrusions the records show, and what to fix first. It reports counts and patterns only: no names, email or network addresses, file names (its own input files included) or message contents. It runs on your machine with no network call, and every flag links to the lines in the export it came from.
 
 It's separate from the rest of honestweek, which reports on your own coding sessions, and from the `client` output, which reports work you did for a client. This one reads a client's records about their own staff.
 
@@ -43,7 +43,8 @@ I took every format from the vendor's own documentation. Where the vendor doesn'
 The CSV an Enterprise organisation's Owner downloads with **Export logs** from the audit log settings. Anthropic documents the columns `created_at`, `actor_info`, `event`, `event_info`, `entity_info`, `ip_address`, `device_id`, `user_agent` and `client_platform`, the event names, and the entity types in `entity_info`.
 
 - It reads the time, the event name, the entity type, who acted (as an opaque key) and the network address (as an opaque key, for the new-address sign).
-- An event name or entity type that isn't in Anthropic's list is counted as "other" and never shown. The inner fields of `actor_info` and `event_info` aren't documented, so it reads one field only: `sso_enforced` on `org_sso_toggled`, which Anthropic's page shows by example.
+- Who acted is keyed by the `uuid` inside `actor_info` when `actor_info` is JSON with one, so a person who changes their name (`user_name_changed`) stays one person with one address history. Anthropic doesn't document `actor_info`, so that the `uuid` is the person's account is an assumption, and the report says so beside the input. Without a `uuid`, the whole `actor_info` text is the key.
+- An event name or entity type that isn't in Anthropic's list is counted as "other" and never shown. The inner fields of `actor_info` and `event_info` aren't documented, so beyond that `uuid` it reads only fields Anthropic's page shows by example: `sso_enforced` on `org_sso_toggled`, and `export_type` and `initiated_by_anthropic` on `org_data_export_started`. Anthropic describes `export_type` only as "All organization data", not the value it writes, so the report never shows the value itself (it could carry a name). A few spellings of that description (`all`, `all_organization_data`, `org` and the like) read as "an export of all organisation data", any other value as "an export of a type Anthropic doesn't describe", and a missing one as "an export of unknown type". `initiated_by_anthropic` counts as yes when it's `true` or "yes".
 - **Can't see:** message text (the log says a conversation was created or renamed, never what was said); what anyone read (it logs uploads and changes, not reads); connectors, integrations and API keys (Anthropic's event list has none); records older than 180 days, which Anthropic doesn't keep.
 
 ### Claude organisation data export (`--claude-export`, `--claude-export-map`)
@@ -94,22 +95,32 @@ The FBI's FLASH-20261113-001 alert (https://www.ic3.gov/CSA/2026/261113.pdf) lis
 | Outbound calls to AI services | yes | no | third-party AI app records (284, 328) |
 | Token use or billing that jumps | as activity | yes, from spend reports | a week with 3 times the median of earlier weeks and at least 30 records; or tokens or spend per day 3 times an earlier period |
 | Record-after-record reads | yes | no | one interaction reading 25 or more resources; one person's interactions reading 100 or more distinct resources within an hour |
-| Duplicate or machine-speed requests | yes | yes | 3 or more interactions on one thread each within 5 seconds; 10 or more of the same audit event by one person within 60 seconds |
+| Duplicate or machine-speed requests | yes | yes | 3 or more interactions by one person on one thread (or, with no thread, in one app) each within 5 seconds; 10 or more of the same audit event by one person within 60 seconds, or 50 or more for file uploads and project documents, which people add many at a time (a cut I chose, not one measured on real exports). An event outside Anthropic's list never counts toward a run, since two different ones can't be told apart. Records with no person, or with neither a thread nor an app, aren't grouped |
 | Sign-ins (Claude) or use (Copilot) from new addresses | yes | yes | an address a person hadn't used in their first 7 days in the records |
 | Jailbreak or prompt injection detected | yes | no | Microsoft's `JailbreakDetected` and `XPIADetected` |
-| Access a policy blocked | yes | no | `PolicyDetails` or a failed `Status` on a resource |
-| A whole-organisation data export | no | yes | `org_data_export_started` |
+| Access a policy blocked | yes | no | `PolicyDetails` with something in it (an empty list or object doesn't count) or a failed `Status` on a resource |
+| An organisation data export | no | yes | `org_data_export_started`, worded in fixed words by its `export_type` (all organisation data, a type Anthropic doesn't describe, or unknown) and saying when `initiated_by_anthropic` is true |
 | Single sign-on enforcement turned off | no | yes | `org_sso_toggled` with `sso_enforced` false |
 
-Each flag is labelled by how it's known: **recorded** (the record says it), **derived** (counted from recorded fields) or **inferred** (a pattern that has ordinary causes too, such as a VPN for a new address). The fix list is ranked: an attack the vendor detected first, then settings that weaken sign-in, whole-organisation exports, wide reads, outside AI apps, machine-speed runs, jumps in use, missing labels, new addresses and record-keeping.
+Each flag is labelled by how it's known: **recorded** (the record says it), **derived** (counted from recorded fields) or **inferred** (a pattern that has ordinary causes too, such as a VPN for a new address). The fix list is ranked: an attack the vendor detected first, then settings that weaken sign-in, organisation data exports, wide reads, outside AI apps, machine-speed runs, jumps in use, missing labels, new addresses and record-keeping.
 
 ## Privacy
 
 The report's rule is counts and patterns only, enforced twice:
 
-1. **Nothing free-form from a record is copied into the report.** What reaches it is a value from a vendor's documented list (an event name, an app name, a record type) in honestweek's own words, a count, an opaque key such as "person 3", and the input file's name and line numbers.
-2. **The finished report is scrubbed before it's written.** The scrub is honestweek's redactor (secrets, email addresses, paths and your config's private words) plus phone numbers, numbers shaped like a US Social Security number and card numbers written in groups. If it would change anything, honestweek writes nothing and exits 2, because that means the first fence failed. A short secret with no label, like a password on its own, matches no shape, so it's kept out by the first fence; list one in your config's `redaction.terms` to have the scrub look for it too.
+1. **Nothing free-form from a record is copied into the report.** What reaches it is a value from a vendor's documented list (an event name, an app name, a record type) in honestweek's own words, a count, an opaque key such as "person 3", an input's number ("input 1") and line numbers. Input files are numbered, not named, because a file's name can carry a person's or a client's name; the command prints which file each number stands for in the terminal, and only there.
+2. **The finished report is scrubbed before it's written.** The scrub is honestweek's redactor (secrets, email addresses, paths and your config's private words) plus phone numbers (US ones such as 415 555 0100 and international ones such as +44 20 7946 0958), numbers shaped like a US Social Security number, card numbers written in groups, and a short secret after a label the redactor doesn't treat as a field name (`pw: hunter2`, `PIN=4821`; the labels are pw, pword, pwd, pass, passwd, passcode, passphrase, pin and otp). If it would change anything, honestweek writes nothing and exits 2, because that means the first fence failed. A short secret with no label, like a password on its own, matches no shape, so it's kept out by the first fence; list one in your config's `redaction.terms` to have the scrub look for it too.
 
-The report names its input files. If a file's name carries a client's or a person's name, rename it before you run the report.
+A CSV input whose quote opens and never closes is refused with the line it opens on, since every row after it would read as one cell and the counts would be quietly wrong. Rows with a different number of cells from the header are read as far as they go and counted beside that input under "How this was made".
 
 The records themselves are the company's, and they're sensitive: they say who used what and when. honestweek only reads them. Keep them, and the report, wherever the client's data is meant to live.
+
+## Sources
+
+Every format above comes from these vendor pages, as they stood on 2 December 2026:
+
+- Claude audit log: [Access audit logs](https://support.claude.com/en/articles/9970975-access-audit-logs) and the [Compliance API](https://platform.claude.com/docs/en/manage-claude/compliance-api).
+- Claude organisation data export: [Export your organization's data](https://support.claude.com/en/articles/13346720-export-your-organization-s-data).
+- Claude spend report: [View usage analytics for Team and Enterprise plans](https://support.claude.com/en/articles/12883420-view-usage-analytics-for-team-and-enterprise-plans).
+- Microsoft Purview: [Audit logs for Copilot and AI applications](https://learn.microsoft.com/en-us/purview/audit-copilot), the [Copilot schema](https://learn.microsoft.com/en-us/office/office-365-management-api/copilot-schema), [Export, configure and view audit log records](https://learn.microsoft.com/en-us/purview/audit-log-export-records) and [Search the audit log](https://learn.microsoft.com/en-us/purview/audit-search).
+- The warning signs: the FBI's [FLASH-20261113-001](https://www.ic3.gov/CSA/2026/261113.pdf).
