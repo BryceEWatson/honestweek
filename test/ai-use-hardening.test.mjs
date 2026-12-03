@@ -10,10 +10,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { analyze, exportSays, THRESHOLDS } from '../lib/ai-use/analyze.mjs';
-import { actorKey, CLAUDE_AUDIT_COLUMNS, InputError, readClaudeAudit, readClaudeSpend } from '../lib/ai-use/claude-org.mjs';
+import { actorKey, CLAUDE_AUDIT_COLUMNS, exportKind, InputError, readClaudeAudit, readClaudeSpend } from '../lib/ai-use/claude-org.mjs';
 import { parseCsv } from '../lib/ai-use/csv.mjs';
 import { hasPolicy, readPurview } from '../lib/ai-use/purview.mjs';
-import { renderMarkdown } from '../lib/ai-use/render.mjs';
+import { renderJson, renderMarkdown } from '../lib/ai-use/render.mjs';
 import { createReportScrubber, scrubPersonal } from '../lib/ai-use/scrub.mjs';
 import { run } from '../lib/ai-use.mjs';
 import { makeTempDir } from './helpers/temp-dir.mjs';
@@ -96,24 +96,25 @@ test('a normal multi-file upload is not machine speed; a much larger burst of up
   assert.ok(!analyze([readClaudeAudit(write(dir, 'unknown.csv', csv(CLAUDE_AUDIT_COLUMNS, unknown)))]).flags.some((f) => f.id === 'duplicate-requests'), 'two different undocumented events are not one event');
 });
 
-test("a data export is worded by its export_type, says when Anthropic started it, and says unknown type when there's none", () => {
+test("a data export is worded by its export_type in fixed words, never the raw value, and says when Anthropic started it", () => {
+  for (const [v, kind] of [['All organization data', 'all'], ['all_org_data', 'all'], ['ORG', 'all'], ['jane_doe', 'other'], ['user_data', 'other'], [['all'], 'other'], [undefined, null], ['  ', null]]) assert.equal(exportKind(v), kind, JSON.stringify(v));
   const dir = makeTempDir('hw-aiuse-export-');
   const path = write(dir, 'a.csv', csv(CLAUDE_AUDIT_COLUMNS, [
-    auditRow('2026-11-02T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"export_type":"user_data","initiated_by_anthropic":true}'),
-    auditRow('2026-11-03T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{}'),
-    auditRow('2026-11-04T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"export_type":"Jane Doe private export"}'),
+    auditRow('2026-11-02T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"export_type":"all_organization_data","initiated_by_anthropic":"yes"}'),
+    auditRow('2026-11-03T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"initiated_by_anthropic":"no"}'),
+    auditRow('2026-11-04T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"export_type":"jane_doe"}'),
+    auditRow('2026-11-05T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"export_type":"Jane Doe private export","initiated_by_anthropic":true}'),
   ]));
   const a = readClaudeAudit(path);
-  assert.deepEqual(a.records.map((r) => [r.exportType, r.byAnthropic]), [['user_data', true], [null, false], [null, false]]);
-  const flag = analyze([a]).flags.find((f) => f.id === 'data-export');
+  assert.deepEqual(a.records.map((r) => [r.exportType, r.byAnthropic]), [['all', true], [null, false], ['other', false], ['other', true]]);
+  const facts = analyze([a]);
+  const flag = facts.flags.find((f) => f.id === 'data-export');
   assert.equal(flag.sign, 'An organisation data export');
-  assert.match(flag.says, /an export of type user_data/);
-  assert.match(flag.says, /2 exports of unknown type/);
-  assert.match(flag.says, /Anthropic, not anyone in the organisation, started 1 of them/);
-  assert.doesNotMatch(flag.says, /Jane|every conversation|whole/);
+  assert.match(flag.says, /an export of all organisation data, 2 exports of a type Anthropic doesn't describe and an export of unknown type/);
+  assert.match(flag.says, /Anthropic, not anyone in the organisation, started 2 of them/);
+  assert.doesNotMatch(flag.says, /every conversation|whole/);
+  for (const text of [renderMarkdown(facts), renderJson(facts)]) assert.doesNotMatch(text, /jane|\bdoe\b/i, 'a raw export_type never reaches the report');
   assert.match(exportSays([{ exportType: null }]), /^One organisation data export was started: an export of unknown type\./);
-  const arr = readClaudeAudit(write(dir, 'b.csv', csv(CLAUDE_AUDIT_COLUMNS, [auditRow('2026-11-02T09:00:00Z', '{"uuid":"u1"}', 'org_data_export_started', '192.0.2.1', '{"export_type":["user_data"]}')])));
-  assert.equal(arr.records[0].exportType, null, 'a type that is not a string reads as unknown');
 });
 
 test('a CSV whose quote never closes is refused, and rows with the wrong number of cells are counted in the report', () => {
