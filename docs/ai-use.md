@@ -30,7 +30,7 @@ honestweek ai-use --claude-audit audit-log.csv \
   --out claude-review.html
 ```
 
-`--out` picks the format by its extension: `.html` (the default, `honestweek.ai-use.html`), `.md` or `.json`. `--from` and `--to` (YYYY-MM-DD, UTC) narrow the records it reads.
+`--out` picks the format by its extension: `.html` (the default, `honestweek.ai-use.html`), `.md` or `.json`. `--from` and `--to` (YYYY-MM-DD, UTC) narrow the records it reads, and leave out a spend period that doesn't overlap them. A spend report is one total for its dates, so a period only partly inside them counts whole, and the report says so beside that file. Both vendors document their times as UTC. A time written without an offset is read as UTC, and one that isn't an ISO date (a locale date like 11/8/2026) is skipped and counted, not guessed.
 
 ## The inputs, and what each can't see
 
@@ -48,7 +48,7 @@ The CSV an Enterprise organisation's Owner downloads with **Export logs** from t
 
 The download a Primary Owner of a Claude Team or Enterprise organisation requests under Organization settings, Data and privacy. Anthropic describes it as conversation data and user data for the organisation, and documents nothing about its layout: not the container, not the file names, not one field.
 
-So honestweek reads it by structure only. Give it the `.zip`, the folder it unpacks to, or one `.json` file. It reports each JSON file's name and how many records its top-level list holds, and nothing else, unless you write a field map after looking at your own export:
+So honestweek reads it by structure only. Give it the `.zip`, the folder it unpacks to, or one `.json` file. It reports how many JSON files there are and how many records each top-level list holds, and nothing else. Files are shown as "file 1", "file 2" and so on, numbered in name order, because a file's name can carry a person's or a project's name. That's all it reports, unless you write a field map after looking at your own export:
 
 ```json
 {
@@ -80,7 +80,7 @@ The file doesn't say which dates it covers, so you say: `2026-11-02:2026-11-15=s
 The CSV the Purview portal's Audit search exports, covering Microsoft 365 Copilot. Microsoft Learn documents the export's columns as `CreationDate`, `UserIds`, `Operations` and `AuditData`, and the schema page spells them `RecordId`, `CreationDate`, `RecordType`, `Operation`, `UserId` and `AuditData`. Either spelling reads. `AuditData` is a JSON object, and for AI records it holds `CopilotEventData`.
 
 - It keeps record types 261 (`CopilotInteraction`), 284 (`AIAppInteraction`, third-party AI apps not deployed in the organisation), 328 (`ConnectedAIAppInteraction`) and 334 (`TeamCopilotInteraction`), and counts every other record without reading it.
-- From `CopilotEventData` it reads the app (`AppHost`, from Microsoft's documented list; anything else shows as "another app"), the context types, the thread, `JailbreakDetected` on each message, and for each accessed resource its type, action, whether it had a sensitivity label, whether a policy blocked it, and `XPIADetected`. A web search (`AISystemPlugin` with Id `BingWebSearch`) and other plugins are counted. Names and addresses of resources become opaque keys.
+- From `CopilotEventData` it reads the app (`AppHost`, from Microsoft's documented list; anything else shows as "another app"), the context types, the thread, `JailbreakDetected` on each message, and for each accessed resource its type, action, whether it had a sensitivity label, whether a policy blocked it, and `XPIADetected`. A web search (`AISystemPlugin` with Id `BingWebSearch`) and other plugins are counted. Names and addresses of resources become opaque keys. Microsoft gives a resource's `Type` and `Action` by example only, so the report shows a type only when it's a common document type (docx, pptx, xlsx, pdf and the like, a list that's honestweek's, not Microsoft's) and an action only when it's read, create or modify. Anything else shows as "other", since it could be a name.
 - **Can't see:** prompt and answer text, which Microsoft keeps out of the audit log; tokens and cost, which Copilot records don't hold (so a jump in use is a jump in records, and the report says so); model names; third-party AI apps when pay-as-you-go audit billing is off, because Microsoft doesn't log most of them then; calls to AI services that don't go through Microsoft 365, which only a firewall or proxy log shows; records past 180 days on plans without longer retention.
 
 ## The warning signs
@@ -93,7 +93,7 @@ The FBI's FLASH-20261113-001 alert (https://www.ic3.gov/CSA/2026/261113.pdf) lis
 | Token use or billing that jumps | as activity | yes, from spend reports | a week with 3 times the median of earlier weeks and at least 30 records; or tokens or spend per day 3 times an earlier period |
 | Record-after-record reads | yes | no | one interaction reading 25 or more resources; one person's interactions reading 100 or more distinct resources within an hour |
 | Duplicate or machine-speed requests | yes | yes | 3 or more interactions on one thread each within 5 seconds; 10 or more of the same audit event by one person within 60 seconds |
-| Sign-ins from new addresses | yes | yes | an address a person hadn't used in their first 7 days in the records |
+| Sign-ins (Claude) or use (Copilot) from new addresses | yes | yes | an address a person hadn't used in their first 7 days in the records |
 | Jailbreak or prompt injection detected | yes | no | Microsoft's `JailbreakDetected` and `XPIADetected` |
 | Access a policy blocked | yes | no | `PolicyDetails` or a failed `Status` on a resource |
 | A whole-organisation data export | no | yes | `org_data_export_started` |

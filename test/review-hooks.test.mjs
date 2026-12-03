@@ -91,14 +91,14 @@ test('find, replay and problems answer byte-for-byte as before the hooks', () =>
   // to the side-route rule's text (code blocks and option values don't count), so the pin moved again.
   // And on 2 December 2026, from measuring the security rules on real logs: three rule texts say what
   // they no longer count (a stash drop after an apply, a token captured and never printed, AWS's example
-  // keys). Those rules-table lines are the only ones that moved.
+  // keys), tightened the same day after review. Those rules-table lines are the only ones that moved.
   const PINNED = {
     'find #12': '22a5b1de8dc50c25', 'find #12 --json': '33ddc9999430b119',
     'find #14': 'fb73ec20a63afee7', 'find #14 --json': '050caed3f4faed8a',
     'find branch:main': 'd52084d24f74e406', 'find branch:main --json': 'bdb174b7c83e0795',
-    'replay cc-dbmkomobcblb': 'd477628bb136b9d5', 'replay cc-dbmkomobcblb --json': 'e327d4fff8dada6f',
-    'problems': 'c4435e49f3ba3dac', 'problems --json': '47fde7557d044c5f',
-    'problems --session cc-dbmkomobcblb': '4710cc4f246c993b', 'problems --session cc-dbmkomobcblb --json': '3249ba4d844ca12e',
+    'replay cc-dbmkomobcblb': 'd477628bb136b9d5', 'replay cc-dbmkomobcblb --json': '4f042a897dde0f22',
+    'problems': 'c4435e49f3ba3dac', 'problems --json': '34737e4fbfac0148',
+    'problems --session cc-dbmkomobcblb': '4710cc4f246c993b', 'problems --session cc-dbmkomobcblb --json': 'e2e9a0cde49a0aa3',
   };
   const outside = makeTempDir('hw-hooks-pin-');
   const slashed = BIN.replace(/\\/g, '/');

@@ -229,3 +229,55 @@ test('readInputs needs at least one input and a map needs its export', () => {
   assert.throws(() => readInputs({ values: {}, lists: {} }), /give it records/);
   assert.throws(() => readInputs({ values: { '--claude-export-map': 'm.json' }, lists: {} }), /needs --claude-export/);
 });
+
+test('token totals in the hundreds of millions still write as JSON, and the report never fails the scrub on them', () => {
+  const { dir, w } = demoInputs();
+  const header = 'total_requests,total_prompt_tokens,total_completion_tokens,total_net_spend_usd\n';
+  const a = readClaudeSpend({ from: '2026-11-02', to: '2026-11-08', path: w('big-a.csv', header + '1000,150000000,20000000,4500.25\n') });
+  const b = readClaudeSpend({ from: '2026-11-09', to: '2026-11-15', path: w('big-b.csv', header + '9000,950000000,180000000,40500.75\n') });
+  for (const ext of ['json', 'md', 'html']) {
+    const r = buildReport({ inputs: [a, b], out: join(dir, `big.${ext}`), config: {} });
+    assert.equal(r.ok, true, ext);
+  }
+  const facts = JSON.parse(buildReport({ inputs: [a, b], out: join(dir, 'big.json'), config: {} }).text);
+  assert.equal(facts.inputs[0].totals.total_prompt_tokens, '150,000,000');
+});
+
+test('spend periods outside --from and --to are left out, and the report says so', () => {
+  const { w } = demoInputs();
+  const header = 'total_prompt_tokens\n';
+  const a = readClaudeSpend({ from: '2026-11-01', to: '2026-11-14', path: w('n1.csv', header + '1000\n') });
+  const b = readClaudeSpend({ from: '2026-11-15', to: '2026-11-28', path: w('n2.csv', header + '9000\n') });
+  const f = analyze([a, b], { from: '2026-12-20', to: '2026-12-20' });
+  assert.ok(!f.flags.some((x) => x.id === 'usage-jump'));
+  assert.match(renderMarkdown(f), /outside the dates asked for, so left out/);
+  assert.ok(analyze([a, b]).flags.some((x) => x.id === 'usage-jump'), 'without dates the jump still shows');
+  const part = analyze([a, b], { from: '2026-11-10', to: '2026-11-20' });
+  assert.ok(part.flags.some((x) => x.id === 'usage-jump'), 'a period partly inside the dates still counts');
+  assert.equal(renderMarkdown(part).match(/only partly inside the dates asked for, so counted whole/g)?.length, 2);
+  assert.doesNotMatch(renderMarkdown(analyze([a, b], { from: '2026-11-01', to: '2026-11-28' })), /partly inside/);
+});
+
+test('the Copilot address sign speaks of use, not sign-ins', () => {
+  const { copilot, claude } = demoInputs();
+  assert.equal(analyze(copilot).flags.find((x) => x.id === 'new-address').sign, 'Use from addresses not seen before');
+  assert.equal(analyze(claude).flags.find((x) => x.id === 'new-address').sign, 'Sign-ins from addresses not seen before');
+});
+
+test('a private word with an HTML-special character is caught in the HTML report too', () => {
+  const { dir } = demoInputs();
+  const path = join(dir, 'private&client.csv');
+  writeFileSync(path, demoPurviewCsv());
+  const inputs = [readPurview(path)];
+  for (const ext of ['html', 'md', 'json']) {
+    const r = buildReport({ inputs, out: join(dir, `r.${ext}`), config: { redaction: { terms: ['private&client'] } } });
+    assert.equal(r.ok, false, ext);
+  }
+});
+
+test('a sign drawn from a run of records names them as lines', () => {
+  const { claude } = demoInputs();
+  const md = renderMarkdown(analyze(claude));
+  assert.match(md, / lines \d+-\d+/);
+  assert.doesNotMatch(md, /, \d+-\d+\b/);
+});

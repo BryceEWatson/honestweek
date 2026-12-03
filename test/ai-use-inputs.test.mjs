@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parseCsv, rowObject } from '../lib/ai-use/csv.mjs';
+import { parseCsv, parseUtc, rowObject } from '../lib/ai-use/csv.mjs';
 import { readZip, writeZip, ZipError } from '../lib/ai-use/zip.mjs';
 import { CLAUDE_AUDIT_COLUMNS, InputError, parseSpendSpec, readClaudeAudit, readClaudeExport, readClaudeSpend, readFieldMap } from '../lib/ai-use/claude-org.mjs';
 import { readPurview } from '../lib/ai-use/purview.mjs';
@@ -91,15 +91,15 @@ test('the Claude organisation export is counted by file and record, and read ins
 
   const plain = readClaudeExport(zipPath);
   assert.equal(plain.kind, 'claude-export');
-  assert.deepEqual(plain.files.map((f) => [f.name, f.records, f.mapped]), [['conversations.json', 2, false], ['users.json', 1, false]]);
+  assert.deepEqual(plain.files.map((f) => [f.name, f.records, f.mapped]), [['file 1', 2, false], ['file 2', 1, false]]);
   assert.equal(plain.records.length, 0, 'without a map nothing inside is read');
 
   const mapPath = join(dir, 'map.json');
   writeFileSync(mapPath, JSON.stringify({ files: { 'conversations.json': { time: 'created_at', person: 'account.uuid', items: 'chat_messages', itemTime: 'created_at' } } }));
   const mapped = readClaudeExport(zipPath, { fieldMap: readFieldMap(mapPath) });
-  assert.equal(mapped.files.find((f) => f.name === 'conversations.json').mapped, true);
+  assert.equal(mapped.files.find((f) => f.name === 'file 1').mapped, true);
   assert.ok(mapped.records.length >= 2);
-  assert.ok(mapped.records.every((r) => typeof r.line === 'string' && r.line.startsWith('conversations.json#')));
+  assert.ok(mapped.records.every((r) => typeof r.line === 'string' && r.line.startsWith('file 1, record ')));
   const text = JSON.stringify(mapped);
   for (const s of ['555-010-2211', 'Avery Example', 'avery@example.com']) assert.ok(!text.includes(s), `${s} is not kept`);
 
@@ -175,4 +175,62 @@ test('a Purview export is read in either documented column spelling, and keeps o
 
   writeFileSync(join(dir, 'other.csv'), 'a,b\n1,2\n');
   assert.throws(() => readPurview(join(dir, 'other.csv')), InputError);
+});
+
+test("times without an offset are read as UTC, whatever the machine's timezone, and locale dates are not guessed", async () => {
+  assert.equal(new Date(parseUtc('2026-11-08T23:30:00')).toISOString(), '2026-11-08T23:30:00.000Z');
+  assert.equal(new Date(parseUtc('2026-11-08 23:30:00.1234567')).toISOString(), '2026-11-08T23:30:00.123Z');
+  assert.equal(new Date(parseUtc('2026-11-08T23:30:00+0100')).toISOString(), '2026-11-08T22:30:00.000Z');
+  assert.equal(parseUtc('11/8/2026 11:30 PM'), null);
+  assert.equal(parseUtc(''), null);
+  // The same Purview record, read in a child process set to a zone far from UTC, lands in the same week.
+  const dir = makeTempDir('hw-aiuse-tz-');
+  const path = join(dir, 'p.csv');
+  writeFileSync(path, csv(['CreationDate', 'UserIds', 'Operations', 'AuditData'], [['2026-11-08T23:30:00Z', 'a@example.com', 'CopilotInteraction', audit({ CreationTime: '2026-11-08T23:30:00', CopilotEventData: { AppHost: 'Word' } })]]));
+  const { execFileSync } = await import('node:child_process');
+  const script = "import('./lib/ai-use/purview.mjs').then(m => process.stdout.write(new Date(m.readPurview(process.argv[1]).records[0].t).toISOString()))";
+  for (const TZ of ['UTC', 'America/Los_Angeles', 'Pacific/Kiritimati']) {
+    const out = execFileSync(process.execPath, ['-e', script, path], { cwd: new URL('..', import.meta.url), env: { ...process.env, TZ }, encoding: 'utf8' });
+    assert.equal(out, '2026-11-08T23:30:00.000Z', TZ);
+  }
+});
+
+test('export file names never reach the report: files are numbered, a byte order mark is read, and a damaged entry is named by number', () => {
+  const dir = makeTempDir('hw-aiuse-names-');
+  const zipPath = join(dir, 'export.zip');
+  writeFileSync(zipPath, writeZip([
+    { name: 'jane.doe-acme-hr/conversations.json', data: Buffer.from('\uFEFF[{"a":1},{"a":2}]') },
+    { name: 'users/7f3c2a91-4b5e-4d8a-9c1f-2e6b8a0d4f37.json', data: Buffer.from('[{"u":1}]') },
+  ]));
+  const e = readClaudeExport(zipPath);
+  assert.deepEqual(e.files.map((f) => [f.name, f.records, !!f.unreadable]), [['file 1', 2, false], ['file 2', 1, false]]);
+  assert.ok(!JSON.stringify(e).includes('jane.doe') && !JSON.stringify(e).includes('7f3c2a91'));
+
+  const bad = writeZip([{ name: 'Jane Doe salary review.json', data: Buffer.from('[1]') }]);
+  bad[30 + 'Jane Doe salary review.json'.length] ^= 0xff;
+  writeFileSync(join(dir, 'bad.zip'), bad);
+  assert.throws(() => readClaudeExport(join(dir, 'bad.zip')), (err) => err instanceof InputError && /file 1/.test(err.message) && !/Jane/.test(err.message));
+});
+
+test('a Purview resource type is shown only when it is a document type, and an action only when Microsoft names it', () => {
+  const dir = makeTempDir('hw-aiuse-types-');
+  const path = join(dir, 'p.csv');
+  writeFileSync(path, csv(['CreationDate', 'UserIds', 'Operations', 'AuditData'], [['2026-11-02T09:00:00Z', 'a@example.com', 'CopilotInteraction', audit({ CopilotEventData: { AppHost: 'Word', AccessedResources: [{ Id: 'r1', Type: 'docx', Action: 'Read' }, { Id: 'r2', Type: 'ProjectNightjarMerger', Action: 'Exfiltrate' }, { Id: 'r3', Type: 'PDF' }] } })]]));
+  const r = readPurview(path).records[0].resources;
+  assert.deepEqual(r.map((x) => [x.type, x.action]), [['docx', 'read'], ['other', 'other'], ['pdf', null]]);
+});
+
+test('an empty spend cell is unreadable, not zero', () => {
+  const dir = makeTempDir('hw-aiuse-spend-empty-');
+  const p = join(dir, 's.csv');
+  writeFileSync(p, 'total_requests,total_prompt_tokens\n10,\n5,7\n');
+  const s = readClaudeSpend({ from: '2026-11-02', to: '2026-11-08', path: p });
+  assert.equal(s.totals.total_prompt_tokens, 7);
+  assert.equal(s.unreadable, 1);
+});
+
+test('an offset written without a colon reads the same as one with it', async () => {
+  const { parseUtc } = await import('../lib/ai-use/csv.mjs');
+  assert.equal(parseUtc('2026-11-03T10:00:00+0530'), parseUtc('2026-11-03T10:00:00+05:30'));
+  assert.equal(parseUtc('2026-11-03T10:00:00+05:30'), Date.UTC(2026, 10, 3, 4, 30));
 });
