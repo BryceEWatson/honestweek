@@ -199,3 +199,23 @@ test('the failed-to-load summary reads with Windows line ends, and only on its o
   assert.equal(parseTestSummary('see Test Files  1 failed (1)\nTests  no tests\n'), null);
   assert.equal(parseTestSummary(' Test Files  1 failed (1)\n Tests\n no tests\n'), null);
 });
+
+test('a stash drop only after a successful apply of the same stash is not counted as undoing work', () => {
+  assert.equal(isRevertCommand('git stash apply x && git stash drop x'), false);
+  assert.equal(isRevertCommand('git stash apply && git stash drop'), false);
+  assert.equal(isRevertCommand('git -C r stash apply && git -C r stash drop'), false);
+  // The shape from the measured week: the drop names the same stash, looked up by its id in between.
+  const looked = "git stash apply -q e746941 && git diff --stat && n=$(git stash list --format='%H %gd' | grep '^e746941' | cut -d' ' -f2) && git stash drop -q \"$n\" && git stash list | head -2";
+  assert.equal(isRevertCommand(looked), false);
+  // Each of these can throw work away.
+  assert.equal(isRevertCommand('git stash apply x; git stash drop'), true, 'after ; the drop runs even if the apply failed');
+  assert.equal(isRevertCommand('git stash apply x || git stash drop'), true, 'after || the drop runs only when the apply failed');
+  assert.equal(isRevertCommand('git stash apply stash@{1} && git stash drop stash@{0}'), true, 'a different stash');
+  assert.equal(isRevertCommand('git stash apply x && git stash drop "$n"'), true, 'a variable the line never set');
+  assert.equal(isRevertCommand('git stash apply && git stash push -m x && git stash drop'), true, 'a push in between: the drop removes the new stash');
+  assert.equal(isRevertCommand('git stash apply && git stash pop && git stash drop'), true, 'a pop in between: the drop removes another stash');
+  assert.equal(isRevertCommand('git -C a stash apply && git -C b stash drop'), true, 'another checkout');
+  assert.equal(isRevertCommand('git stash drop'), true, 'a drop on its own throws the stash away');
+  assert.equal(isRevertCommand('git stash drop && git stash apply x'), true, 'a drop before the apply still throws one away');
+  assert.equal(isRevertCommand('git stash apply && git stash drop && git reset --hard'), true, 'another revert on the line still counts');
+});

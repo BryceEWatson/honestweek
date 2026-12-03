@@ -108,6 +108,7 @@ honestweek reads your logs and repositories on your own machine. Here's which pa
 | `honestweek view` (the page, with its Setup and Settings) | Your session logs and repositories, into memory on your machine | No, unless you turn on Include /insights and press Run |
 | `/honestweek` (the weekly summary in Claude Code) | A redacted draft of last week's Claude Code sessions, plus what each command prints | Yes: Claude reads all of it and writes the summary from the draft |
 | `init`, `discover`, `build` on their own | Your git settings, repositories and logs | No. Run through `/honestweek`, Claude sees what they print |
+| `honestweek ai-use` | Only the export files you name (a company's AI records) | No. If an agent runs it for you, it sees what the command prints: counts and the report's path |
 
 The skill in Codex works the same way as `/honestweek`, with Codex reading the draft and the command output and sending them to OpenAI, or the endpoint your Codex is set to use, in Claude's place.
 
@@ -204,7 +205,7 @@ npx github:BryceEWatson/honestweek --help
 npm install -g github:BryceEWatson/honestweek   # or install that code as the honestweek command
 ```
 
-The CLI surface is eighteen subcommands: `init`, `discover`, `prompts`, `digest`, `validate`, `build`, `harvest`, `preview`, `mine`, `history`, `view`, `status`, `find`, `replay`, `problems`, `goals`, `brief`, and `waiting`. Every one answers `--help` without touching your files. `honestweek view` is the browser page, described [next](#finding-and-replaying-your-work-in-the-browser-view), and `honestweek find`, `honestweek replay`, `honestweek problems` and `honestweek goals` answer its questions in a terminal or a chat ([Asking from a terminal or a chat](#asking-from-a-terminal-or-a-chat-find-replay-problems-goals)), `honestweek brief` tells whoever reviews a pull request how it was made ([A brief for whoever reviews a pull request](#a-brief-for-whoever-reviews-a-pull-request-brief)), and `honestweek waiting` lists what your sessions are waiting on you for ([What's waiting on you](#whats-waiting-on-you-waiting)). `honestweek init`, `honestweek discover`, `honestweek validate` and `honestweek build` make the weekly summary ([The flow](#the-flow-an-honest-weekly-summary)). `honestweek digest` adds one review of the week's prompts, ideas, techniques, decisions, reversals and next steps to `page` or `site` output, and `honestweek prompts` keeps your private prompt inbox. `honestweek harvest` suggests words to keep private, `honestweek preview` shows the built output on a local-only (`127.0.0.1`) page, `honestweek mine` finds [solved problems worth publishing](#mining-solved-problems-worth-publishing-mine), and `honestweek history` lists what landed in a period, for a [client report](#a-report-for-a-client-client-mode).
+The CLI surface is nineteen subcommands: `init`, `discover`, `prompts`, `digest`, `validate`, `build`, `harvest`, `preview`, `mine`, `history`, `view`, `status`, `find`, `replay`, `problems`, `goals`, `brief`, `waiting`, and `ai-use`. Every one answers `--help` without touching your files. `honestweek view` is the browser page, described [next](#finding-and-replaying-your-work-in-the-browser-view), and `honestweek find`, `honestweek replay`, `honestweek problems` and `honestweek goals` answer its questions in a terminal or a chat ([Asking from a terminal or a chat](#asking-from-a-terminal-or-a-chat-find-replay-problems-goals)), `honestweek brief` tells whoever reviews a pull request how it was made ([A brief for whoever reviews a pull request](#a-brief-for-whoever-reviews-a-pull-request-brief)), and `honestweek waiting` lists what your sessions are waiting on you for ([What's waiting on you](#whats-waiting-on-you-waiting)). `honestweek init`, `honestweek discover`, `honestweek validate` and `honestweek build` make the weekly summary ([The flow](#the-flow-an-honest-weekly-summary)). `honestweek digest` adds one review of the week's prompts, ideas, techniques, decisions, reversals and next steps to `page` or `site` output, and `honestweek prompts` keeps your private prompt inbox. `honestweek harvest` suggests words to keep private, `honestweek preview` shows the built output on a local-only (`127.0.0.1`) page, `honestweek mine` finds [solved problems worth publishing](#mining-solved-problems-worth-publishing-mine), and `honestweek history` lists what landed in a period, for a [client report](#a-report-for-a-client-client-mode). `honestweek ai-use` is the odd one out: it reads a company's exported Claude or Copilot records, not your sessions, and writes [a review of that company's AI use](#a-review-of-a-companys-ai-use-ai-use).
 
 ## Finding and replaying your work in the browser (`view`)
 
@@ -604,6 +605,24 @@ Different readers want different things from the same report. An optional `hones
 
 Without the file, the report uses the default and client profiles that ship with honestweek. [docs/reader-profiles.md](docs/reader-profiles.md) has the design and its rules.
 
+## A review of a company's AI use (`ai-use`)
+
+`honestweek ai-use` reports on how a company used one AI system, Claude or Microsoft 365 Copilot, from the records an administrator can export: Claude's Enterprise audit log, its organisation data export and its spend report, or Microsoft Purview's audit-log export. It's a separate command from the weekly modes and from `client` mode, and it needs no config.
+
+The report says what the AI could reach (apps, resources and plugins seen in the records), counts activity by week, flags the warning signs from the FBI's November 2026 alert on AI-driven intrusions that the records can show (outside AI apps, use that jumps, record-after-record reads, machine-speed requests, sign-ins from new addresses), and ends with a ranked fix list and a list of what those records can't show. Every flag links to the export lines behind it.
+
+```bash
+honestweek ai-use --demo                                   # two made-up companies, nothing real
+honestweek ai-use --purview audit-export.csv               # Microsoft 365 Copilot
+honestweek ai-use --claude-audit audit-log.csv --claude-export org-export.zip
+```
+
+It shows counts and patterns only, never names, addresses or message contents. Nothing free-form from a record is copied in, and the finished report is scrubbed for secrets, emails, paths, phone numbers, SSN-shaped numbers and grouped card numbers. If that scrub would change anything, it writes nothing. It runs offline.
+
+What it can't see matters as much as what it can. A Claude Team organisation has no audit log, so its report is mostly counts from the data export, whose format Anthropic doesn't document. Copilot's audit log holds no prompt text, tokens or cost, and logs most third-party AI apps only with pay-as-you-go audit billing on. [docs/ai-use.md](docs/ai-use.md) has each input, its source, its gaps and the thresholds.
+
+It's only ever run on made-up records (its demo and its tests), never a real company's export, so its warning signs haven't been measured against real use. The Claude Team input reads an export whose format Anthropic doesn't document field by field. The [measurement on real logs](docs/research/2026-12-02-security-rules-measured.md) that shipped with it covers honestweek's security rules for coding sessions, not these flags: I read each of 128 findings from two weeks of my own logs and judged whether it read its log correctly, and most were routine branch and folder deletes.
+
 ## Config reference
 
 ### Where honestweek finds your config
@@ -723,7 +742,7 @@ It's a safety net, not a guarantee. Here are the known gaps, so you can decide r
 - **A value after a bold label.** In `**Token:** abc123`, the redactor reads the closing `**` as the field's value, so `abc123` still shows. Keep secrets out of Markdown bold labels.
 - **A quoted part inside a header.** In a header with a quoted part (`Cookie: theme="dark"; session=…`, `Authorization: Digest … response="…"`), the hidden part ends at the quote, so what follows can show.
 - **Unlisted spellings of a listed term.** Adding `AcmeCorp` does not cover `Acme Corp`, `Acme-Corp`, or `Doe, Jane` for `Jane Doe`. List the variants you care about; `harvest` proposes candidates from your own draft.
-- **Structured personal data.** Phone numbers, SSNs, and space- or hyphen-separated card numbers are not matched. Only unbroken 9+ digit runs are.
+- **Structured personal data.** Phone numbers, SSNs, and space- or hyphen-separated card numbers are not matched. Only unbroken 9+ digit runs are. The `ai-use` report is the exception: its own scrub matches all three, and refuses to write a report that holds one.
 - **UNC paths.** It doesn't match a Windows network path like `\\server\Users\you\…`. It does match drive-letter and POSIX forms.
 
 Read the built output before you publish it. That review is part of the design, not a formality, and `preview` exists to make it easy.

