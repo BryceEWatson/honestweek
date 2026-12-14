@@ -111,3 +111,18 @@ test('a claim linked to failure is separate from the count of failed runs', () =
     assert.doesNotMatch(item.html + item.markdown, /T\d\d:\d\d:\d\d/);
   }
 });
+
+test('recipient reports separate a failed retry, an unread retry and a later edit', () => {
+  const input = report();
+  const retryStates = ['failed', 'stale', 'unread'];
+  input.verification.rows = retryStates.map((state) => ({
+    ...report().verification.rows[0], kind: 'test-result', stepId: 'retry-' + state, state,
+  }));
+  input.followUp = retryStates.map((state) => ({ kind: 'failed-recovery', state: 'open', laterEvent: 'retry-' + state }));
+  for (const item of shareReports(input)) for (const body of [item.html, item.markdown]) {
+    assert.match(body, /latest matching retry also failed/);
+    assert.match(body, /matching retry passed before a later edit/);
+    assert.match(body, /retry had no readable result/);
+    assert.doesNotMatch(body, /retry-stale|retry-failed/);
+  }
+});

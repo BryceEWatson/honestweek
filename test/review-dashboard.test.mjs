@@ -103,3 +103,16 @@ test('escapes hostile report strings in static markup and embedded JSON', () => 
 test('refuses to render a value that is not a review report', () => {
   assert.throws(() => renderDashboard({}, ''), /redacted private review report/);
 });
+
+test('earlier concerns remain visible even if the current window has no cases', () => {
+  const input = report();
+  input.followUp = [];
+  input.findings = [];
+  input.outstanding = [{ key: 'pf-abcdefghijkl', pattern: 'old-check', decision: 'useful',
+    session: 'old-session', event: 'old-event', at: '2025-03-04T10:00:00.000Z' }];
+  const html = renderDashboard(input, '');
+  const section = html.split('<details class="section carried">')[1].split('</details>')[0];
+  assert.match(section, /1 earlier concern/);
+  assert.match(section, /old-check.*useful.*old-session \/ old-event/s);
+  assert.match(section, /absent from this window/);
+});
