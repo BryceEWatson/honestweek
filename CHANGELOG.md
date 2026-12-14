@@ -6,6 +6,9 @@ What changed in each version of honestweek, newest first. Numbers in parentheses
 
 ### Added
 
+- A [private review](docs/private-review.md) with `problems --review`. See the checks behind claims, compare reviews, record useful warnings and misses, and follow up on tagged fix tests.
+- Optional [weekly counting receipts](docs/site-integration.md) with `build --coverage-receipt` and [company export coverage](docs/ai-use.md) with `ai-use --coverage`.
+
 - `honestweek ai-use`, a report on how a company used one AI system, Claude or Microsoft 365 Copilot, from the records an administrator exports: Claude's Enterprise audit log, organisation data export and spend report, or Microsoft Purview's audit-log export. It says what the AI could reach, counts activity by week, flags the warning signs from the FBI's November 2026 alert that the records can show, ranks what to fix, and lists what the records can't show. Every flag links to its record lines. It reports counts and patterns only, calls its input files "input 1", "input 2" and so on (the terminal says which is which), runs offline, refuses a CSV whose quote never closes, and refuses to write a report its scrub (which also catches US and international phone numbers, SSN-shaped numbers, grouped card numbers and short secrets after a label such as `pw:`) would change. `ai-use --demo` builds two reports from made-up records. Formats come from Anthropic's and Microsoft's own documentation, and where a field isn't documented the report says so instead of guessing. See [docs/ai-use.md](docs/ai-use.md).
 - [docs/research/2026-12-02-security-rules-measured.md](docs/research/2026-12-02-security-rules-measured.md): the security rules run over two real weeks, with every finding judged right or wrong.
 

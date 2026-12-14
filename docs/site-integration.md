@@ -316,6 +316,52 @@ commit date (an item that cites no resolved commit uses its authored `date`, and
 - No network, no publish: the artifact is a local write, exactly like every other
   emitter. The target's existing PR flow is the human publish gate.
 
+## Private weekly coverage receipt
+
+`honestweek build --coverage-receipt` adds a local
+`honestweek.coverage.json` beside the config. The ordinary report or site artifact
+is byte-identical to a build without the option. The receipt is opt-in, gets an
+entry in `.gitignore`, uses owner-only permissions where the platform supports
+them, and contains no session IDs, source paths, repo labels or authored copy.
+Publication stays manual.
+
+The receipt schema and the session-counting rule have separate versions. Schema
+version 1 records:
+
+- the exact reporting period and timezone;
+- the canonical session-count rule, including later human turns in
+  program-started sessions, leading system wrappers, compaction and exact-time
+  resume deduplication;
+- source availability, the aggregate input fingerprint and whether the input
+  snapshot stayed stable through the build;
+- every counted session and every omission reason, with an accounting invariant
+  that reconciles to the number of enumerated files;
+- editorial selections and omissions separately from commit verification;
+- a hash-only binding between curated `content` and the reporting week.
+
+Set top-level `contentWeek` in `honestweek.items.json` whenever `content` is
+present in a coverage-receipt build:
+
+```json
+{
+  "week": { "start": "2024-06-10", "end": "2024-06-16" },
+  "contentWeek": { "start": "2024-06-10", "end": "2024-06-16" },
+  "content": { "headline": "A reviewed week" },
+  "items": []
+}
+```
+
+A missing or mismatched `contentWeek` aborts before the primary output is written.
+The receipt stores only the content hash, while the required period declaration
+prevents old copy from becoming current merely because an intervening receipt had
+different or absent content.
+
+The stability gate snapshots the membership, size and modification metadata of
+the local session files before counting. It checks them again after the report
+has been prepared and before either output is written. A changed, added or
+removed input aborts with exit 2. It never retries against a mixture of old and
+new inputs.
+
 ## Parity gates (Phase B, in the target repo)
 
 - **Stage 1 (visual, content held constant):** regenerate a FROZEN past week with

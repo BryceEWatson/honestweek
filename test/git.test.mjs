@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { defaultBranchRefs, lookupCommit, commitsInWindow, verifyItems, emailInList } from '../lib/git.mjs';
+import { defaultBranchRefs, lookupCommit, commitsInWindow, landedCommitsInWindow, verifyItems, emailInList } from '../lib/git.mjs';
 import { makeTempDir, removeTempDir } from './helpers/temp-dir.mjs';
 
 const ME = 'me@example.com';
@@ -28,6 +28,16 @@ function initRepo() {
 }
 
 let counter = 0;
+test('an excluded author changes the optional count without exposing their commit', () => {
+  const dir = initRepo();
+  git(dir, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  commit(dir, { email: OTHER, message: 'excluded subject (#1)', dateISO: '2025-03-12T10:00:00Z' });
+  const args = [dir, [ME], '2025-03-12T00:00:00Z', '2025-03-13T00:00:00Z'];
+  const plain = landedCommitsInWindow(...args);
+  assert.deepEqual(plain.commits, []);
+  assert.equal(Object.hasOwn(plain, 'excludedByAuthor'), false);
+  assert.deepEqual(landedCommitsInWindow(...args, { includeCoverage: true }), { ...plain, excludedByAuthor: 1 });
+});
 function commit(dir, { email, message, dateISO }) {
   counter += 1;
   writeFileSync(join(dir, `f${counter}.txt`), `${message} ${counter}`);

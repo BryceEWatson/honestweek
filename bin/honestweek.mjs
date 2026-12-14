@@ -88,7 +88,10 @@ Options:
   build: `honestweek build: verify every git-checkable claim, then emit.
 
 Usage:
-  ${cmd} build [--config <file>]
+  ${cmd} build [--config <file>] [--coverage-receipt]
+
+Add --coverage-receipt for a private honestweek.coverage.json with the week's
+counting rule, totals and reasons for omissions. Keep it off your public site.
 
 Re-derives every cited commit against your real git history. Aborts with exit 2,
 writing nothing, if a cited commit is unresolved, its author is outside
