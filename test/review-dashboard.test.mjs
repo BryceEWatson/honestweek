@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Script } from 'node:vm';
 import { renderDashboard } from '../lib/review/dashboard.mjs';
+import { shareReports } from '../lib/review/share.mjs';
 
 function report() {
   return {
@@ -46,6 +47,102 @@ function report() {
     outstanding: [],
     misses: [],
   };
+}
+
+const repeatPatterns = new Set(['oversized-tool-output', 'overthinking', 'cache-miss']);
+
+function dashboardData(html) {
+  const text = html.match(/<script id="dashboard-data" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(text, 'the dashboard data contract is embedded');
+  return JSON.parse(text);
+}
+
+function eventId(number) {
+  const suffix = number.toString(16).replace(/[0-9a-f]/g, (digit) => 'abcdefghijklmnop'[parseInt(digit, 16)]);
+  return `ev-${suffix.padStart(12, 'a')}`;
+}
+
+function attentionReport() {
+  const input = report();
+  const sessions = ['ss-aaaaaaaaaaaa', 'ss-bbbbbbbbbbbb'];
+  input.projects = [
+    { label: 'Same visible label', sessions: [sessions[0]] },
+    { label: 'Same visible label', sessions: [sessions[1]] },
+  ];
+  input.limited = true;
+  input.findings = [];
+  const keys = 'abcdefghijklmnop'.split('').map((letter) => `pf-${letter.repeat(12)}`);
+  const events = 'abcdefghijklmnop'.split('').map((letter) => `ev-${letter.repeat(12)}`);
+  const addFinding = ({ pattern, session = sessions[0], version = 'a'.repeat(24), severity = 'look', decision = 'unjudged' }) => {
+    const index = input.findings.length;
+    input.findings.push({
+      key: keys[index], pattern, version, severity, decision, change: 'new', session,
+      event: events[index], at: `2026-12-04T${String(10 + index).padStart(2, '0')}:00:00.000Z`,
+      note: `${pattern} observation ${index + 1}`,
+    });
+  };
+  addFinding({ pattern: 'oversized-tool-output' });
+  addFinding({ pattern: 'oversized-tool-output' });
+  addFinding({ pattern: 'oversized-tool-output', decision: 'routine' });
+  addFinding({ pattern: 'cache-miss', version: 'b'.repeat(24) });
+  addFinding({ pattern: 'cache-miss', version: 'b'.repeat(24) });
+  addFinding({ pattern: 'overthinking', session: sessions[1], version: 'c'.repeat(24) });
+  addFinding({ pattern: 'overthinking', session: sessions[1], version: 'c'.repeat(24) });
+  addFinding({ pattern: 'secret-exposure' });
+  addFinding({ pattern: 'cache-miss', version: null });
+
+  const at = (hour) => `2026-12-05T${String(hour).padStart(2, '0')}:00:00.000Z`;
+  const event = {
+    failed: eventId(100), laterFailed: eventId(101), ambiguous: eventId(102), ambiguousLater: eventId(103),
+    recovered: eventId(104), recoveredLater: eventId(105), missing: eventId(106), unread: eventId(107),
+    failedClaim: eventId(108), claimLater: eventId(109), reviewClaim: eventId(110), stale: eventId(111),
+    earlier: eventId(112),
+  };
+  const row = (kind, state, sessionId, stepId, hour) => ({
+    kind, state, sessionId, stepId, at: at(hour), change: 'baseline',
+    receipt: { kind: 'log-record', sourceId: sessionId, offset: hour, length: 1, digest: 'abcdefghijklmnop' },
+  });
+  input.verification.rows = [
+    row('test-result', 'failed', sessions[0], event.failed, 10),
+    row('test-result', 'failed', sessions[0], event.laterFailed, 11),
+    row('test-result', 'failed', sessions[0], event.ambiguousLater, 12),
+    row('test-result', 'current', sessions[0], event.ambiguousLater, 12),
+    row('test-result', 'current', sessions[0], event.recoveredLater, 13),
+    { ...row('claim', 'unlinked', sessions[0], event.missing, 14), claimKind: 'done' },
+    { ...row('claim', 'unread', sessions[0], event.unread, 15), claimKind: 'done' },
+    { ...row('claim', 'failed', sessions[1], event.failedClaim, 16), claimKind: 'tests-pass', backingStepId: event.failed },
+    row('test-result', 'failed', sessions[1], event.claimLater, 17),
+  ];
+  const item = (kind, state, session, event, hour, extra = {}) => ({
+    kind, state, session, event, at: at(hour), note: `${kind} ${event}`,
+    evidenceEvent: null, laterEvent: null, next: 'Inspect the typed record.', ...extra,
+  });
+  input.followUp = [
+    ...Array.from({ length: 55 }, (_, index) => item('scope', 'uncertain', sessions[index % 2], eventId(200 + index), 1)),
+    item('failed-recovery', 'open', sessions[0], event.failed, 10, { evidenceEvent: event.failed, laterEvent: event.laterFailed }),
+    item('failed-recovery', 'open', sessions[0], event.ambiguous, 12, { evidenceEvent: event.ambiguous, laterEvent: event.ambiguousLater }),
+    item('review-claim', 'uncertain', sessions[0], event.reviewClaim, 13, { key: keys[0], pattern: 'claim-contradicts-evidence' }),
+    item('failed-claim', 'open', sessions[1], event.failedClaim, 16, { evidenceEvent: event.failed, laterEvent: event.claimLater }),
+    item('unchecked', 'uncertain', sessions[0], event.missing, 14),
+    item('unchecked', 'uncertain', sessions[0], event.unread, 15),
+    item('stale', 'open', sessions[0], event.stale, 18),
+    item('failed-recovery', 'recovered', sessions[0], event.recovered, 19, { laterEvent: event.recoveredLater }),
+  ];
+  input.outstanding = [{
+    key: 'pf-pppppppppppp', pattern: 'old-check', decision: 'useful', severity: 'look',
+    version: 'p'.repeat(24), session: sessions[0], event: event.earlier, at: at(9), judgedAt: at(9),
+  }];
+  input.trace = [
+    { event: event.failed, session: sessions[0], at: at(10), kind: 'test-result', result: 'failed', failed: 2, passed: 7 },
+    { event: event.laterFailed, session: sessions[0], at: at(11), kind: 'test-result', result: 'failed', failed: 1, passed: 8 },
+  ];
+  return input;
+}
+
+function worksheetFor(input) {
+  return ['# Edit the middle word only. Keep the key and version.',
+    ...input.findings.map((finding) => `${finding.key} ${finding.decision} ${finding.version ?? 'unknown'}`),
+  ].join('\n') + '\n';
 }
 
 test('renders an offline private dashboard with cases, receipts, adjudication and sanitized sharing', () => {
@@ -115,4 +212,130 @@ test('earlier concerns remain visible even if the current window has no cases', 
   assert.match(section, /1 earlier concern/);
   assert.match(section, /old-check.*useful.*old-session \/ old-event/s);
   assert.match(section, /absent from this window/);
+});
+
+test('attention remains off by default and the explicit off path is byte-identical', () => {
+  const input = attentionReport();
+  const sheet = worksheetFor(input);
+  const before = renderDashboard(input, sheet);
+  const off = renderDashboard(input, sheet, { attention: false });
+  assert.equal(off, before);
+  assert.equal(dashboardData(before).attention, undefined);
+  assert.doesNotMatch(before, /data-attention-controls|attention-case-toggle|attention-repeat-toggle/);
+});
+
+test('the opt-in dashboard exposes independent attention controls and stable HTML hooks', () => {
+  const input = attentionReport();
+  const html = renderDashboard(input, worksheetFor(input), { attention: true });
+  const data = dashboardData(html);
+  assert.equal(data.attention?.enabled, true);
+  assert.match(html, /data-attention-controls/);
+  assert.match(html, /id="attention-case-toggle"/);
+  assert.match(html, /id="attention-repeat-toggle"/);
+  assert.match(html, /data-attention-section="failed-again"/);
+  assert.match(html, /data-attention-section="claims"/);
+  assert.match(html, /data-judgment-group/);
+  assert.match(html, /data-attention-case-index="55"/,
+    'the failed retry beyond the first 50 cases has a direct route');
+  assert.match(html, /data-case-index="56"/,
+    'an inconsistent attention candidate remains in the complete case list');
+});
+
+test('attention uses typed same-session outcomes and keeps review warnings distinct from failed claims', () => {
+  const input = attentionReport();
+  const attention = dashboardData(renderDashboard(input, worksheetFor(input), { attention: true })).attention;
+  assert.deepEqual(attention.cases.failedAgain.map((item) => ({
+    index: item.index, session: item.session, event: item.event, laterEvent: item.laterEvent, laterState: item.laterState,
+  })), [{
+    index: 55, session: 'ss-aaaaaaaaaaaa', event: eventId(100),
+    laterEvent: eventId(101), laterState: 'failed',
+  }]);
+  assert.deepEqual(attention.cases.claims.map((item) => ({
+    index: item.index, kind: item.kind, state: item.state, laterState: item.laterState,
+  })), [
+    { index: 57, kind: 'review-claim', state: 'uncertain', laterState: null },
+    { index: 58, kind: 'failed-claim', state: 'open', laterState: 'failed' },
+  ]);
+  assert.deepEqual(attention.cases.counts, {
+    stale: 1, missing: 1, unreadable: 1, recovered: 1, earlier: 1, unknown: 1,
+  });
+  assert.deepEqual(attention.cases.unknown.map((item) => ({ index: item.index, reason: item.reason })), [
+    { index: 56, reason: 'ambiguous-later-result' },
+  ]);
+});
+
+test('repeat folding preserves every finding key and never mixes projects, versions, severity or decisions', () => {
+  const input = attentionReport();
+  const attention = dashboardData(renderDashboard(input, worksheetFor(input), { attention: true })).attention;
+  const { groups, singles } = attention.judgments;
+  const flattened = [...groups.flatMap((group) => group.members.map((member) => member.key)),
+    ...singles.map((single) => single.key)].sort();
+  assert.deepEqual(flattened, input.findings.map((finding) => finding.key).sort(),
+    'the expanded key multiset equals the input finding multiset');
+  assert.equal(groups.length, 3, 'only repeat buckets with two or more members fold');
+  for (const group of groups) {
+    assert.ok(repeatPatterns.has(group.pattern));
+    assert.equal(group.count, group.members.length);
+    assert.equal(group.earliest, group.members[0].at);
+    assert.equal(group.latest, group.members.at(-1).at);
+    assert.ok(group.projectId);
+    assert.ok(group.members.every((member) => member.session === group.session));
+    assert.ok(group.members.every((member) => member.pattern === group.pattern));
+    assert.ok(group.members.every((member) => member.version === group.version));
+    assert.ok(group.members.every((member) => member.severity === group.severity));
+    assert.ok(group.members.every((member) => member.decision === group.decision));
+  }
+  const projectIds = new Map(groups.map((group) => [group.session, group.projectId]));
+  assert.notEqual(projectIds.get('ss-aaaaaaaaaaaa'), projectIds.get('ss-bbbbbbbbbbbb'),
+    'identical display labels do not merge project identities');
+  assert.ok(singles.some((single) => single.pattern === 'secret-exposure'),
+    'the rare warning beside repeat findings stays separate');
+  assert.ok(singles.some((single) => single.pattern === 'cache-miss' && single.version === null),
+    'an unknown version falls back to a full individual row');
+  assert.ok(singles.some((single) => single.pattern === 'oversized-tool-output' && single.decision === 'routine'),
+    'a changed decision splits the repeat bucket');
+});
+
+test('attention keeps individual judgment controls searchable and project filters use opaque identities', () => {
+  const input = attentionReport();
+  const html = renderDashboard(input, worksheetFor(input), { attention: true });
+  assert.equal((html.match(/data-judgment(?:\s|>)/g) ?? []).length, input.findings.length,
+    'there is still one judgment select per finding');
+  const labels = [...html.matchAll(/<option value="([^"]+)" data-judgment-project>Same visible label<\/option>/g)];
+  assert.equal(labels.length, 2);
+  assert.notEqual(labels[0][1], labels[1][1]);
+  for (const finding of input.findings) assert.match(html, new RegExp(`data-member-key="${finding.key}"`));
+  const secondMember = input.findings[1];
+  assert.match(html, new RegExp(`data-judgment-group[^>]+data-search="[^"]*${secondMember.key}`),
+    'group search text includes members hidden by the collapsed view');
+});
+
+test('attention rendering does not mutate report, worksheet or recipient artifacts', () => {
+  const input = attentionReport();
+  const sheet = worksheetFor(input);
+  const reportBefore = structuredClone(input);
+  const sharesBefore = shareReports(input);
+  const data = dashboardData(renderDashboard(input, sheet, { attention: true }));
+  assert.deepEqual(input, reportBefore);
+  assert.deepEqual(data.report, reportBefore);
+  assert.equal(data.worksheetText, sheet);
+  assert.deepEqual(data.shares, sharesBefore);
+});
+
+test('attention handles an empty partial window without inventing a clean result', () => {
+  const input = attentionReport();
+  input.findings = [];
+  input.followUp = [];
+  input.verification.rows = [];
+  input.outstanding = [];
+  const html = renderDashboard(input, '# empty\n', { attention: true });
+  const attention = dashboardData(html).attention;
+  assert.equal(input.limited, true);
+  assert.deepEqual(attention.cases.failedAgain, []);
+  assert.deepEqual(attention.cases.claims, []);
+  assert.deepEqual(attention.judgments.groups, []);
+  assert.deepEqual(attention.judgments.singles, []);
+  assert.match(html, /Partial window/);
+  assert.match(html, /No actionable cases were emitted/);
+  assert.doesNotMatch(html, /everything passed|all clear/i);
 });

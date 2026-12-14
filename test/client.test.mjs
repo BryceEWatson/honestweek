@@ -484,3 +484,25 @@ test('the same commit in two configured repos keeps each repo\'s own evidence', 
   assert.equal(byId.u.prs[0].url, 'https://example.com/up/pull/12');
   assert.equal(byId.f.prs[0].url, 'https://example.com/fork/pull/12');
 });
+
+test('client scope excludes unrelated activity and refuses a cited excluded repository before writing', async () => {
+  const { repo, shas } = clientRepo();
+  const other = initRepo();
+  const sha = commit(other, { message: 'Private neighboring work (#9876)' });
+  const config = {
+    repos: [{ path: repo, label: 'app', role: 'featured' }, { path: other, label: 'other', role: 'reference' }],
+    client: { name: 'Example Co', repositories: ['app'] },
+  };
+  const { work, out } = clientWorkspace({ repo, items: goodItems(shas), config });
+  assert.equal((await build(work)).code, 0);
+  assert.doesNotMatch(readFileSync(out, 'utf8'), /9876|Private neighboring work/);
+  const wrong = goodItems(shas);
+  Object.assign(wrong.items[0], { repo: 'other', commits: [sha], receipt: { primaryCommit: sha } });
+  const bad = clientWorkspace({ repo, items: wrong, config });
+  assert.equal((await build(bad.work)).code, 2);
+  assert.equal(existsSync(bad.out), false);
+  for (const repositories of [[], ['unknown'], ['app', 'app'], 'app']) {
+    assert.throws(() => normalizeConfig({ ...config, identity: { authorEmails: [ME] },
+      output: { mode: 'client' }, client: { ...config.client, repositories } }), /repositories/);
+  }
+});
