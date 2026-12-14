@@ -5,6 +5,7 @@ import {
   EVALUATION_CASES_SCHEMA,
   EVALUATION_PLAN_SCHEMA,
   EVALUATION_REVEAL_SCHEMA,
+  evaluationRevealDigest,
   prepareEvaluation,
 } from '../lib/review/evaluation/index.mjs';
 import {
@@ -352,7 +353,9 @@ test('scoring refuses a reveal that loses a case or changes its sampling weight'
   const changed = structuredClone(sample.reveal);
   changed.rows[0].inclusionProbability = 0.75;
   changed.rows[0].weight = 2;
-  assert.throws(() => scoreEvaluation({ plan: fixture().plan, cases: sample.cases, reveal: changed, annotations }),
+  const changedCases = structuredClone(sample.cases);
+  changedCases.revealDigest = evaluationRevealDigest(changed.rows, changed.joinNonce);
+  assert.throws(() => scoreEvaluation({ plan: fixture().plan, cases: changedCases, reveal: changed, annotations }),
     /probability|weight/i);
 
   const moved = structuredClone(sample.reveal);

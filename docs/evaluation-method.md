@@ -89,6 +89,8 @@ The score reports:
 - raw counts, inverse-probability weighted counts and bounds that treat unknown labels adversely
 - deterministic uncertainty intervals that resample whole sessions within each sampling stratum
 
+A noncensus stratum needs at least two sampled sessions before honestweek reports a sampling interval. With fewer than two, the interval is `inconclusive`. A census needs no sampling interval.
+
 Per-pattern output can report precision for selected cases. Recall stays at the two-rule family level because a blind reviewer does not assign an unflagged message to one detector.
 
 ## Read recurrence as an observation

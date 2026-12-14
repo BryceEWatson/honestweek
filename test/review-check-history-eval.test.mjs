@@ -165,6 +165,27 @@ test('a passing run with skipped components settles only its recorded check', ()
   assert.equal(item?.scope?.components, 'partial');
 });
 
+test('Jest and Vitest omissions cannot establish full recovery or back a success claim', () => {
+  const summaries = [
+    'Tests:       1 skipped, 1 pending, 1 todo, 8 passed, 11 total',
+    'Tests  1 skipped | 1 pending | 1 todo | 8 passed (11)',
+  ];
+  for (const [index, output] of summaries.entries()) {
+    const failure = action(`failure-${index}`, 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+    const partialPass = action(`partial-pass-${index}`, 2, { tests: parseTestSummary(output) });
+    const claim = message(`claim-${index}`, 3);
+    const h = history([failure, partialPass, claim]);
+    const verification = reviewCoverage(h);
+    const retry = failedCase(followUp(h, verification, []), failure.id);
+    const claimRow = verification.rows.find((item) => item.kind === 'claim' && item.stepId === claim.id);
+
+    assert.deepEqual([retry?.state, retry?.reason, retry?.scope?.components],
+      ['recovered', 'later-pass-partial', 'partial'], output);
+    assert.deepEqual([claimRow?.state, claimRow?.reason, claimRow?.backingStepId],
+      ['unread', 'partial-result', partialPass.id], output);
+  }
+});
+
 test('a partial retry does not recover a broader success claim', () => {
   const failure = action('failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
   const claim = message('claim', 2);
