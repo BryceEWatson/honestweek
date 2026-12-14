@@ -11,7 +11,7 @@ How far it's been checked: `ai-use` has only ever run on made-up records (its de
 ## Try it
 
 ```bash
-honestweek ai-use --demo
+honestweek ai-use --demo --coverage
 ```
 
 That writes made-up records for two made-up companies, one on Copilot and one on Claude, into a new temporary folder, builds a report for each, and prints where they are. Nothing real is read. A later `--demo` removes the folder once it's a day old.
@@ -22,17 +22,24 @@ One AI system per report:
 
 ```bash
 # Microsoft 365 Copilot
-honestweek ai-use --purview audit-export.csv --out copilot-review.html
+honestweek ai-use --purview audit-export.csv --coverage --out copilot-review.html
 
 # Claude Enterprise (any of the three record types; give what you have)
 honestweek ai-use --claude-audit audit-log.csv \
   --claude-export org-export.zip --claude-export-map export-map.json \
   --claude-spend 2026-11-02:2026-11-15=spend-early.csv \
   --claude-spend 2026-11-16:2026-11-29=spend-late.csv \
+  --coverage \
   --out claude-review.html
 ```
 
 `--out` picks the format by its extension: `.html` (the default, `honestweek.ai-use.html`), `.md` or `.json`. `--from` and `--to` (YYYY-MM-DD, UTC) narrow the records it reads, and leave out a spend period that doesn't overlap them. A spend report is one total for its dates, so a period only partly inside them counts whole, and the report says so beside that file. Both vendors document their times as UTC. A time written without an offset is read as UTC, and one that isn't an ISO date (a locale date like 11/8/2026) is skipped and counted, not guessed.
+
+`--coverage` adds the evidence boundary for this run. For each review question it says whether the needed record type, dates and fields were available, and answers `observed`, `no matching activity` or `unknown`. “No matching activity” means only that the readable records had no match. A missing field, missing record type or observation window too short to apply a rule stays `unknown`; it never becomes reassurance.
+
+Coverage mode also says what dates were actually observed. An observed span is not a claim that an export covered every day between its first and last record. It lists skipped rows, missing columns, unreadable export files and field-map gaps beside the numbered input. Exact duplicate inputs count once. If same-kind exports have overlapping observed spans, records from the later input inside the earlier span are left out because not every vendor format has a stable record id that can prove which rows are new. An overlapping spend report is left out whole because a period total cannot be split. This can under-count distinct activity, but duplicate and overlapping inputs cannot inflate the totals.
+
+The coverage section ends with ranked follow-up checks only when a warning sign has numbered record-line receipts. General retention advice and gaps stay limitations, not findings. A vendor alert is evidence that the vendor flagged an event. It does not establish intent, success or impact.
 
 ## The inputs, and what each can't see
 
@@ -103,6 +110,8 @@ The FBI's FLASH-20261113-001 alert (https://www.ic3.gov/CSA/2026/261113.pdf) lis
 | Single sign-on enforcement turned off | no | yes | `org_sso_toggled` with `sso_enforced` false |
 
 Each flag is labelled by how it's known: **recorded** (the record says it), **derived** (counted from recorded fields) or **inferred** (a pattern that has ordinary causes too, such as a VPN for a new address). The fix list is ranked: an attack the vendor detected first, then settings that weaken sign-in, organisation data exports, wide reads, outside AI apps, machine-speed runs, jumps in use, missing labels, new addresses and record-keeping.
+
+Before relying on the thresholds or totals for a company decision, compare a coverage report with a human reading of an authorised, minimised real export. No real company export has been used to validate this feature.
 
 ## Privacy
 

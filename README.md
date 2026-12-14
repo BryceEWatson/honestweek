@@ -99,6 +99,12 @@ What's further down:
 - [The flow](#the-flow-an-honest-weekly-summary): the weekly summary from `init` to `build`, then [mining solved problems](#mining-solved-problems-worth-publishing-mine), [a standalone site](#standalone-site-page-mode) and [a report for a client](#a-report-for-a-client-client-mode).
 - [Config reference](#config-reference), [Sidecars](#sidecars) (the files it writes) and the [privacy model](#what-it-does-not-do--privacy-model).
 
+## Check a week's evidence
+
+I run `honestweek problems --review --demo` to see how a review works on made-up records. For my own week I replace `--demo` with `--from YYYY-MM-DD --to YYYY-MM-DD`. The review separates a failed check from one I couldn't read, shows what changed after a pass and points back to each finding.
+
+With `--review-out` I can keep a [private report and judgment sheet](docs/private-review.md) outside Git and compare the next run with it. I can also ask [build for a private record of how it counted the week](docs/site-integration.md) or [check which questions a company's export can answer](docs/ai-use.md). All three are optional.
+
 ## Where your data goes
 
 honestweek reads your logs and repositories on your own machine. Here's which parts of it an AI ever sees:
@@ -109,6 +115,7 @@ honestweek reads your logs and repositories on your own machine. Here's which pa
 | `/honestweek` (the weekly summary in Claude Code) | A redacted draft of last week's Claude Code sessions, plus what each command prints | Yes: Claude reads all of it and writes the summary from the draft |
 | `init`, `discover`, `build` on their own | Your git settings, repositories and logs | No. Run through `/honestweek`, Claude sees what they print |
 | `honestweek ai-use` | Only the export files you name (a company's AI records) | No. If an agent runs it for you, it sees what the command prints: counts, the report's path and which input number stands for which file it was given |
+| `honestweek problems --review` | Fresh local logs, configured repositories and any earlier report or judgments you name | No. If an agent runs it, it sees the printed review |
 
 The skill in Codex works the same way as `/honestweek`, with Codex reading the draft and the command output and sending them to OpenAI, or the endpoint your Codex is set to use, in Claude's place.
 
