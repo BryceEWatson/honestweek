@@ -291,6 +291,20 @@ test('attention uses typed same-session outcomes and keeps review warnings disti
     'a direct attention link clears stale case filters before applying its typed class');
 });
 
+test('a stale claim with a later pass is reachable from both counted shortcuts', () => {
+  const input = attentionReport();
+  const index = input.followUp.findIndex(item => item.kind === 'stale');
+  input.followUp[index].state = 'recovered';
+  const html = renderDashboard(input, worksheetFor(input), { attention: true });
+  const { cases, attention } = dashboardData(html);
+  for (const name of ['stale', 'recovered']) {
+    const visible = cases.flatMap((item, i) => item.attentionClass.split(' ').includes(name) ? [i] : []);
+    assert.ok(visible.includes(index));
+    assert.deepEqual(visible, attention.cases.filters[name]);
+    assert.equal(visible.length, attention.cases.counts[name]);
+  }
+});
+
 test('case inspection keeps typed attempt history, reason and coverage available to the local dialog', () => {
   const input = attentionReport();
   const html = renderDashboard(input, worksheetFor(input), { attention: true });
