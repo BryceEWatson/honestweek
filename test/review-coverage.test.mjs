@@ -225,6 +225,16 @@ test('concurrent edits, directory changes and another checkout’s CI never esta
   for (const id of ['during','after','remote']) assert.equal(rows.find((r) => r.stepId === id).state, 'unlinked');
 });
 
+test('compact Windows directory changes cannot back a claim in the original folder', () => {
+  for (const move of ['cd..', 'CD\\', 'D:', 'popd']) {
+    const h = history([
+      action('test', 1, { tests: { pass: 2, fail: 0 }, command: move + '; node --test' }),
+      message('claim', 2, 'Tests pass.'),
+    ]);
+    assert.equal(reviewCoverage(h).rows.find((r) => r.stepId === 'claim').state, 'unlinked', move);
+  }
+});
+
 test('an eligible event without a receipt is counted as missing evidence and emits no row', () => {
   const claim = message('claim', 1, 'Done.');
   claim.refs = [];
