@@ -58,6 +58,25 @@ test('an exact duplicate input counts once and an overlapping export cannot infl
   assert.match(renderMarkdown(overlap), /prevents inflation but can under-count/);
 });
 
+test('different spend measures and unreadable totals do not establish a baseline', () => {
+  const spend = (n, totals, unreadable = 0) => ({ kind: 'claude-spend', file: 'input ' + n, from: '2026-11-0' + n,
+    to: '2026-11-0' + n, days: 1, rows: 1, lines: [2, 2], totals, missing: [], unreadable });
+  for (const [a,b] of [
+    [spend(1, { total_prompt_tokens: 1 }), spend(2, { total_net_spend_usd: 20 })],
+    [spend(1, { total_prompt_tokens: 1 }), spend(2, { total_completion_tokens: 20 })],
+    [spend(1, { total_net_spend_usd: 1 }), spend(2, { total_gross_spend_usd: 20 })],
+    [spend(1, { total_prompt_tokens: 1 }), spend(2, { total_prompt_tokens: 20 }, 1)],
+  ]) {
+    const facts = analyze([a,b], { coverage: true });
+    const q = facts.coverage.questions.find((x) => x.id === 'usage-jump');
+    assert.equal(q.availability, 'limited');
+    assert.equal(q.answer, 'unknown');
+    assert.ok(!facts.flags.some((f) => f.id === 'usage-jump'));
+  }
+  const valid = analyze([spend(1, { total_prompt_tokens: 1 }), spend(2, { total_prompt_tokens: 20 })], { coverage: true });
+  assert.ok(valid.flags.some((f) => f.id === 'usage-jump'));
+});
+
 test('overlapping spend periods are not compared or added in coverage mode', () => {
   const spend = (file, from, to, tokens) => ({ kind: 'claude-spend', file, from, to, days: 14, rows: 1, ragged: 0, lines: [2, 2], totals: { total_prompt_tokens: tokens }, missing: [], unreadable: 0 });
   const facts = analyze([

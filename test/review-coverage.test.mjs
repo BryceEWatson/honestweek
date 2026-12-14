@@ -225,6 +225,22 @@ test('concurrent edits, directory changes and another checkout’s CI never esta
   for (const id of ['during','after','remote']) assert.equal(rows.find((r) => r.stepId === id).state, 'unlinked');
 });
 
+test('an edit, check and claim must agree on a recorded branch even in one checkout', () => {
+  for (const branch of ['other-branch', null, 'feature-branch']) {
+    const edit = action('edit', 1, { edit: true });
+    const check = action('run', 2, { tests: { pass: 1, fail: 0 } });
+    const claim = message('claim', 3, 'Tests pass.');
+    const ci = action('read', 4, { command: 'gh pr checks 12' });
+    const remote = message('remote', 5, 'CI is green.');
+    edit._lineBranch = claim._lineBranch = remote._lineBranch = 'feature-branch';
+    check._lineBranch = ci._lineBranch = branch;
+    const rows = reviewCoverage(history([edit, check, claim, ci, remote])).rows;
+    assert.equal(rows.find((r) => r.stepId === 'claim').state, branch === 'feature-branch' ? 'current' : 'unlinked');
+    assert.equal(rows.find((r) => r.claimKind === 'ci-green').state, branch === 'feature-branch' ? 'stale' : 'unlinked');
+    assert.doesNotMatch(JSON.stringify(rows), /feature-branch|other-branch/);
+  }
+});
+
 test('compact Windows directory changes cannot back a claim in the original folder', () => {
   for (const move of ['cd..', 'CD\\', 'D:', 'popd']) {
     const h = history([
