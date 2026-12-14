@@ -155,9 +155,23 @@ test('demo CLI emits a review a person can edit and compare without publishing',
   const dir = join(cwd, 'first');
   const first = JSON.parse(readFileSync(join(dir, 'review.json'), 'utf8'));
   assert.equal(first.schema, schema);
+  const html = readFileSync(join(dir, 'review.html'), 'utf8');
+  assert.match(html, /<!doctype html>/i);
+  assert.match(html, /Review/i);
+  assert.ok(first.projects.some((p) => p.sessions.length));
+  assert.ok(Array.isArray(first.followUp));
+  assert.ok(first.trace.length);
+  assert.ok(first.followUp.every((c) => [c.event, c.evidenceEvent, c.laterEvent].filter(Boolean)
+    .every((id) => first.trace.some((row) => row.event === id))));
+  assert.ok(first.trace.every((row) => row.at && row.kind && !('text' in row) && !('command' in row)));
+  assert.ok(first.followUp.every((c) => first.projects.some((p) => p.sessions.includes(c.session)) && c.event));
   assert.ok(first.verification.rows.length && first.findings.length);
   assert.ok(first.verification.rows.every((x) => x.receipt));
   assert.ok(first.findings.every((x) => x.session && x.event && x.at));
+  for (const f of first.findings.filter((x) => x.severity === 'look' &&
+    ['unverified-done-claim', 'claim-contradicts-evidence'].includes(x.pattern))) {
+    assert.ok(first.followUp.some((c) => c.event === f.event && c.session === f.session));
+  }
   const file = join(dir, 'judgments.txt');
   writeFileSync(file, readFileSync(file, 'utf8').replace(/^(pf-\w+) unjudged /m, '$1 useful '));
   assert.equal(await run('--review', '--since', 'first/review.json', '--judgments', file, '--json'), 0, err);

@@ -1054,3 +1054,11 @@ test('the sessions list says when its days fall in more than one calendar year, 
   const one = await list(['2026-01-02T12:00:00.000Z', '2026-01-03T12:00:00.000Z']);
   assert.ok(one.pages.every((p) => !('spansYears' in p)), 'one year: the answer is as before');
 });
+
+test('Review uses only the redacted snapshot even with private text on', async () => {
+  const a = await body('/api/review');
+  const b = await body('/api/review', {}, true);
+  assert.match(a.html, /<!doctype html>/i);
+  assert.equal(a.html, b.html);
+  for (const term of [EMAIL, TERM, w.keys.display, ...Object.values(SECRETS)]) assert.ok(!a.html.includes(term), 'private data in Review');
+});

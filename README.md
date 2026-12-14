@@ -103,7 +103,7 @@ What's further down:
 
 I run `honestweek problems --review --demo` to see how a review works on made-up records. For my own week I replace `--demo` with `--from YYYY-MM-DD --to YYYY-MM-DD`. The review separates a failed check from one I couldn't read, shows what changed after a pass and points back to each finding.
 
-With `--review-out` I can keep a [private report and judgment sheet](docs/private-review.md) outside Git and compare the next run with it. I can also ask [build for a private record of how it counted the week](docs/site-integration.md) or [check which questions a company's export can answer](docs/ai-use.md). All three are optional.
+With `--review-out` I can keep a [private Review dashboard, evidence and judgment sheet](docs/private-review.md) outside Git and compare the next run with it. I can also ask [build for a private record of how it counted the week](docs/site-integration.md) or [check which questions a company's export can answer](docs/ai-use.md). All three are optional.
 
 ## Where your data goes
 

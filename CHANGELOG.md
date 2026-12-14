@@ -6,6 +6,8 @@ What changed in each version of honestweek, newest first. Numbers in parentheses
 
 ### Added
 
+- The [Review dashboard](docs/private-review.md) follows up on claims and failed checks. I can inspect the local record and preview separate reports for a team or leadership before exporting a copy.
+
 - A [private review](docs/private-review.md) with `problems --review`. See the checks behind claims, compare reviews, record useful warnings and misses, and follow up on tagged fix tests.
 - Optional [weekly counting receipts](docs/site-integration.md) with `build --coverage-receipt` and [company export coverage](docs/ai-use.md) with `ai-use --coverage`.
 
