@@ -96,6 +96,8 @@ test('invalid or absent data remains absence rather than a clean verdict', () =>
     followUp: [{ kind: 'invented', state: 'open', note: 'do not copy me' }] });
   const team = reports[0];
   const leadership = reports[1];
+  assert.match(team.markdown, /Sessions checked \| Unavailable/);
+  assert.match(team.markdown, /Tool calls checked \| Unavailable/);
   assert.match(team.markdown, /No allowlisted follow-up observations were present\. This does not establish a clean run\./);
   assert.match(team.markdown, /No receipt-bearing event rows were available/);
   assert.match(leadership.markdown, /does not establish that the reviewed work is complete/);

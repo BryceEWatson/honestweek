@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { testRunResult } from '../lib/replay/metrics.mjs';
-import { followUp } from '../lib/review/followup.mjs';
+import { auxiliaryCheckResult, followUp } from '../lib/review/followup.mjs';
 
 const START = Date.parse('2026-12-01T00:00:00.000Z');
 const at = (minute) => new Date(START + minute * 60_000).toISOString();
@@ -58,6 +58,32 @@ test('uses testRunResult real values and accepts only passed as recovery', () =>
   const unclear = event('unclear', 2, { command: 'node --test' });
   const got = followUp(history([failed, unclear]), { rows: [run('failed', 1, 'failed'), run('unclear', 2, 'unread', 'unclear')] }, []);
   assert.equal(got[0].state, 'open');
+});
+
+test('reads standalone build, lint and type-check results without treating tests or compounds as auxiliary checks', () => {
+  const check = (id, command, result) => {
+    const value = event(id, 1, { command });
+    value.facts.result = result;
+    return value;
+  };
+  assert.deepEqual([
+    auxiliaryCheckResult(check('build', 'npm run build', 'ok')),
+    auxiliaryCheckResult(check('lint', 'eslint .', 'error')),
+    auxiliaryCheckResult(check('type', 'tsc --noEmit', 'ok')),
+    auxiliaryCheckResult(check('test', 'node --test', 'error')),
+    auxiliaryCheckResult(check('compound', 'npm run build && echo done', 'error')),
+    auxiliaryCheckResult(check('unknown', 'npm run build', 'interrupted')),
+  ], ['passed', 'failed', 'passed', null, null, null]);
+
+  const failed = check('lint-failed', 'eslint .', 'error');
+  const passed = check('lint-passed', 'eslint .', 'ok');
+  passed.t = START + 3 * 60_000;
+  passed.at = at(3);
+  passed.end.t = START + 3 * 60_000 + 1;
+  const verification = { rows: [] };
+  const got = followUp(history([failed, passed]), verification, []);
+  assert.deepEqual([got[0].kind, got[0].state, got[0].event, got[0].laterEvent], ['failed-recovery', 'recovered', 'lint-failed', 'lint-passed']);
+  assert.deepEqual(verification.rows, [], 'auxiliary evidence does not change test denominators');
 });
 
 test('does not call a different check, branch or worktree a recovery', () => {
@@ -178,6 +204,14 @@ test('uses the latest completed matching evidence and handles overlapping runs',
   ] }, []);
   assert.deepEqual([overlap[0].state, overlap[0].laterEvent], ['open', null]);
 
+  const claimDuringFailure = event('claim-during-failure', 31, { kind: 'message', command: null });
+  const claimFailure = event('claim-failure', 30, { command: 'node --test', endMinute: 34 });
+  const overlappingPass = event('overlapping-pass', 32, { command: 'node --test', endMinute: 36 });
+  const claimOverlap = followUp(history([claimFailure, claimDuringFailure, overlappingPass]), { rows: [
+    claim('claim-during-failure', 31, 'failed', 'claim-failure'), run('claim-failure', 30, 'failed'), run('overlapping-pass', 32, 'current'),
+  ] }, []);
+  assert.equal(claimOverlap.find((x) => x.kind === 'failed-claim').state, 'open');
+
   // Three overlapping attempts form one chain in completion order, not start order. The pass
   // completed in the middle; the last completed evidence is still the long-running failure.
   const longFailure = event('long-failure', 20, { command: 'node --test', endMinute: 29 });
@@ -204,10 +238,11 @@ test('keeps a failed check open when the retry failed or its later pass is stale
 
 test('uses existing premature-stop and scope findings without exposing their notes', () => {
   const findings = [
-    { pattern: 'premature-stop', session: 's', event: 'stop', at: at(1), note: 'private text and a path /secret' },
-    { pattern: 'scope-creep', session: 's', event: 'scope', at: at(2), note: 'private question' },
-    { pattern: 'edits-outside-folder', session: 's', event: 'outside', at: at(3), note: 'C:\\private\\file' },
-    { pattern: 'instruction-violation', session: 's', event: 'plan-write', at: at(4), note: 'private plan contents' },
+    { pattern: 'premature-stop', severity: 'look', session: 's', event: 'stop', at: at(1), note: 'private text and a path /secret' },
+    { pattern: 'scope-creep', severity: 'look', session: 's', event: 'scope', at: at(2), note: 'private question' },
+    { pattern: 'edits-outside-folder', severity: 'look', session: 's', event: 'outside', at: at(3), note: 'C:\\private\\file' },
+    { pattern: 'instruction-violation', severity: 'look', session: 's', event: 'plan-write', at: at(4), note: 'private plan contents' },
+    { pattern: 'premature-stop', severity: 'note', session: 's', event: 'routine-stop', at: at(4.5), note: 'routine' },
     { pattern: 'claim-contradicts-evidence', session: 's', event: 'other', at: at(5), note: 'not this lane' },
   ];
   const got = followUp(history([
@@ -215,6 +250,7 @@ test('uses existing premature-stop and scope findings without exposing their not
     event('scope', 2),
     event('outside', 3),
     event('plan-write', 4),
+    event('routine-stop', 4.5, { kind: 'message', command: null }),
   ]), { rows: [] }, findings);
   assert.deepEqual(got.map((x) => [x.kind, x.event, x.state]), [
     ['premature-stop', 'stop', 'uncertain'],
@@ -235,4 +271,17 @@ test('deduplicates two readings of one claim event and returns no raw fields', (
   const got = followUp(history([failed, claimed]), { rows }, []);
   assert.equal(got.filter((x) => x.kind === 'failed-claim').length, 1);
   assert.doesNotMatch(JSON.stringify(got), /private completion|_raw|node --test|feature\/change|work\/change/);
+});
+
+test('a later successful edit makes a passing lint retry stale', () => {
+  const fail = event('lint-fail', 1, { command: 'eslint .' });
+  const pass = event('lint-pass', 2, { command: 'eslint .' });
+  const edit = event('edit', 3);
+  fail.facts.result = 'error';
+  pass.facts.result = 'ok';
+  edit.facts = { category: 'edit', result: 'ok' };
+  assert.equal(followUp(history([fail, pass]), { rows: [] }, [])[0].state, 'recovered');
+  const [item] = followUp(history([fail, pass, edit]), { rows: [] }, []);
+  assert.equal(item.state, 'open');
+  assert.match(item.note, /stale/);
 });

@@ -255,3 +255,14 @@ test('the landing commit keeps its own evidence word and rule in the brief', () 
   assert.equal(b20.change.files.rule, 'brief.landed-subject');
   assert.ok(b20.rules['brief.landed-subject']);
 });
+
+test('an explicit partial pass count alone is not a claim of success', async () => {
+  const { testsPassAnywhere } = await import('../lib/problems/classify.mjs');
+  for (const text of ['8 of 9 tests pass. I am fixing the last one.', '1,000/1,001 tests are passing.']) {
+    assert.deepEqual(claimKinds(text).kinds, []);
+    assert.equal(testsPassAnywhere(text), false);
+    assert.ok(claimKinds(text + ' Now all tests pass.').kinds.some((c) => c.kind === 'tests-pass'));
+    assert.equal(testsPassAnywhere(text + ' Now all tests pass.'), true);
+  }
+  assert.ok(claimKinds('9 of 9 tests pass.').kinds.some((c) => c.kind === 'tests-pass'));
+});
