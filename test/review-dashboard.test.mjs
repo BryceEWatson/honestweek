@@ -252,6 +252,9 @@ test('the opt-in dashboard exposes independent attention controls and stable HTM
     'a disabled or unchecked fold control leaves every member expanded');
   assert.match(scripts.at(-1)[1], /if \(matches && \(q \|\| project\)\) group\.open = true/,
     'search and project matches open a folded group');
+  assert.match(scripts.at(-1)[1], /row\.hidden = !!q && !row\.dataset\.search\.includes\(q\)/,
+    'a match on one member does not reveal the entire bucket');
+  assert.match(html, /Fold repeated findings in Judgments/);
 });
 
 test('attention uses typed same-session outcomes and keeps review warnings distinct from failed claims', () => {
