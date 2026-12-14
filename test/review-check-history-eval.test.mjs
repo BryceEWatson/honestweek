@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { parseTestSummary } from '../lib/replay/classify.mjs';
 import { reviewCoverage } from '../lib/review/coverage.mjs';
 import { followUp } from '../lib/review/followup.mjs';
 
@@ -14,7 +15,7 @@ const ref = (id, minute) => ({ src: 'source', off: minute * 100, len: 10, digest
 
 function action(id, minute, {
   agent = 'session:main', branch = 'feature/change', command = 'node --test',
-  edit = false, endMinute = minute, folder = '/work/change', head = null,
+  edit = false, endMinute = minute, folder = '/work/change',
   result = 'ok', tests = null,
 } = {}) {
   const event = {
@@ -33,9 +34,6 @@ function action(id, minute, {
     _workdir: folder,
     _lineBranch: branch,
   };
-  // Some readers can know a head from typed upstream evidence. The check-history reader must
-  // consume it conservatively when present and call it unknown when absent.
-  if (head) event._lineHead = head;
   return event;
 }
 
@@ -92,6 +90,16 @@ test('coverage scopes edits to the same work and gives overlap a typed reason', 
     'a readable pass remains visible, but overlap prevents a current-coverage claim',
   );
   assert.ok(rowFor(overlapCoverage, 'pass')?.receipt, 'the typed limitation keeps the source receipt');
+
+  const otherAgentSameCheckout = action('other-agent-edit', 5, {
+    agent: 'session:worker', edit: true, command: 'apply patch',
+  });
+  const sharedCoverage = reviewCoverage(history([pass, otherAgentSameCheckout]));
+  assert.deepEqual(
+    [rowFor(sharedCoverage, 'pass')?.state, rowFor(sharedCoverage, 'pass')?.reason],
+    ['stale', 'later-edit'],
+    'another agent changes the contents of the same recorded checkout',
+  );
 });
 
 test('a retry chain retains every attempt in completion order and explains the final failure', () => {
@@ -113,6 +121,17 @@ test('a retry chain retains every attempt in completion order and explains the f
   ]);
 });
 
+test('an overlapping readable pass stays open with an overlap reason', () => {
+  const failure = action('failure', 1, { endMinute: 6, result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+  const pass = action('overlapping-pass', 2, { endMinute: 7, tests: { pass: 2, fail: 0, suitesFailed: 0 } });
+  const h = history([failure, pass]);
+  const item = failedCase(followUp(h, reviewCoverage(h), []), 'failure');
+
+  assert.deepEqual([item?.state, item?.reason, item?.laterEvent], ['open', 'latest-matching-overlap', 'overlapping-pass']);
+  assert.match(item?.note ?? '', /overlapped.*readable/i);
+  assert.doesNotMatch(item?.note ?? '', /unreadable/i);
+});
+
 test('a changed filter is a visible check-selection conflict, not an absent retry', () => {
   const failure = action('failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
   const narrower = action('narrower', 2, {
@@ -123,7 +142,7 @@ test('a changed filter is a visible check-selection conflict, not an absent retr
   const item = failedCase(followUp(history([failure, narrower]), verification, []), 'failure');
 
   assert.equal(item?.state, 'open');
-  assert.equal(item?.laterEvent, 'narrower');
+  assert.equal(item?.laterEvent, null, 'a different filter is not the latest matching retry');
   assert.equal(item?.reason, 'check-selection-conflict');
   assert.deepEqual(item?.scope, {
     check: 'conflict', workspace: 'match', revision: 'unknown', environment: 'unknown', components: 'unknown',
@@ -134,7 +153,7 @@ test('a changed filter is a visible check-selection conflict, not an absent retr
 test('a passing run with skipped components settles only its recorded check', () => {
   const failure = action('failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
   const partialPass = action('partial-pass', 2, {
-    tests: { pass: 8, fail: 0, suitesFailed: 0, skipped: 2 },
+    tests: parseTestSummary('# tests 10\n# pass 8\n# fail 0\n# skipped 2\n# todo 0\n'),
   });
   const h = history([failure, partialPass]);
   const verification = reviewCoverage(h);
@@ -146,19 +165,64 @@ test('a passing run with skipped components settles only its recorded check', ()
   assert.equal(item?.scope?.components, 'partial');
 });
 
-test('a changed recorded head is disclosed and never promoted to full recovery', () => {
-  const before = 'a'.repeat(40);
-  const after = 'b'.repeat(40);
-  const failure = action('failure', 1, { head: before, result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
-  const pass = action('pass', 2, { head: after, tests: { pass: 4, fail: 0, suitesFailed: 0 } });
-  const h = history([failure, pass]);
+test('a partial retry does not recover a broader success claim', () => {
+  const failure = action('failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+  const claim = message('claim', 2);
+  const partialPass = action('partial-pass', 3, {
+    tests: parseTestSummary('# tests 10\n# pass 8\n# fail 0\n# skipped 2\n# todo 0\n'),
+  });
+  const h = history([failure, claim, partialPass]);
+  const verification = reviewCoverage(h);
+  const item = followUp(h, verification, []).find((row) => row.kind === 'failed-claim' && row.event === 'claim');
+
+  assert.equal(item?.state, 'open');
+  assert.equal(item?.evidenceEvent, 'failure');
+  assert.equal(item?.laterEvent, 'partial-pass');
+});
+
+test('changed-filter and overlapping passes do not recover a broader success claim', () => {
+  const changedFailure = action('changed-failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+  const changedClaim = message('changed-claim', 2);
+  const narrower = action('narrower', 3, {
+    command: 'node --test --test-name-pattern smoke', tests: { pass: 1, fail: 0, suitesFailed: 0 },
+  });
+  const changedHistory = history([changedFailure, changedClaim, narrower]);
+  const changed = followUp(changedHistory, reviewCoverage(changedHistory), [])
+    .find((item) => item.kind === 'failed-claim' && item.event === 'changed-claim');
+  assert.deepEqual([changed?.state, changed?.laterEvent], ['open', null]);
+
+  const overlapFailure = action('overlap-failure', 1, { endMinute: 6, result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+  const overlapClaim = message('overlap-claim', 6.5);
+  const overlapPass = action('overlap-pass', 2, { endMinute: 7, tests: { pass: 2, fail: 0, suitesFailed: 0 } });
+  const overlapHistory = history([overlapFailure, overlapPass, overlapClaim]);
+  const overlap = followUp(overlapHistory, reviewCoverage(overlapHistory), [])
+    .find((item) => item.kind === 'failed-claim' && item.event === 'overlap-claim');
+  assert.deepEqual([overlap?.state, overlap?.laterEvent], ['open', 'overlap-pass']);
+  assert.match(overlap?.note ?? '', /overlapped.*not later recovery/i);
+});
+
+test('a claim made after a partial pass remains unchecked', () => {
+  const partialPass = action('partial-pass', 1, {
+    tests: parseTestSummary('# tests 10\n# pass 8\n# fail 0\n# skipped 2\n# todo 0\n'),
+  });
+  const claim = message('claim', 2);
+  const verification = reviewCoverage(history([partialPass, claim]));
+  const row = verification.rows.find((item) => item.kind === 'claim' && item.stepId === 'claim');
+  assert.deepEqual([row?.state, row?.reason, row?.backingStepId], ['unread', 'partial-result', 'partial-pass']);
+});
+
+test('a recorded revision-changing edit is disclosed and never promoted to full recovery', () => {
+  const failure = action('failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+  const repair = action('repair', 2, { edit: true, command: 'apply patch' });
+  const pass = action('pass', 3, { tests: { pass: 4, fail: 0, suitesFailed: 0 } });
+  const h = history([failure, repair, pass]);
   const verification = reviewCoverage(h);
   const item = failedCase(followUp(h, verification, []), 'failure');
 
   assert.deepEqual([item?.state, item?.coverage, item?.laterEvent], ['recovered', 'check-only', 'pass']);
   assert.equal(item?.reason, 'later-pass-revision-changed');
   assert.equal(item?.scope?.revision, 'conflict');
-  assert.doesNotMatch(JSON.stringify(item), new RegExp(`${before}|${after}`), 'raw revision ids do not leave the matcher');
+  assert.equal(item?.scope?.environment, 'unknown', 'the current engine has no environment fingerprint');
 });
 
 test('a receipt-bearing run with no usable time stays visible as unknown evidence', () => {
@@ -171,6 +235,25 @@ test('a receipt-bearing run with no usable time stays visible as unknown evidenc
   assert.equal(verification.counts.missingTimestamps, 1);
   assert.deepEqual([row?.state, row?.reason], ['unread', 'missing-timestamp']);
   assert.ok(row?.receipt, 'unknown timing must not erase the source receipt');
+});
+
+test('follow-up uses event.at and then row.at when numeric event time is absent', () => {
+  const undated = message('undated-claim', 3, 'Done.');
+  delete undated.t;
+  const h = history([undated]);
+  const verification = reviewCoverage(h);
+  const fromEvent = followUp(h, verification, []).find((item) => item.event === 'undated-claim');
+  assert.deepEqual([fromEvent?.kind, fromEvent?.state], ['unchecked', 'uncertain']);
+
+  const rowOnly = message('row-time-claim', 4, 'Done.');
+  delete rowOnly.t;
+  delete rowOnly.at;
+  const rowTime = {
+    kind: 'claim', state: 'unlinked', sessionId: 'session', stepId: rowOnly.id, at: at(4),
+    claimKind: 'done', reason: 'no-linked-check', receipt: ref('row-time-claim', 4),
+  };
+  const fromRow = followUp(history([rowOnly]), { rows: [rowTime] }, []).find((item) => item.event === rowOnly.id);
+  assert.deepEqual([fromRow?.kind, fromRow?.state, fromRow?.at], ['unchecked', 'uncertain', at(4)]);
 });
 
 test('historical remote checks stay distinct from local recovery evidence', () => {

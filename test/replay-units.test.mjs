@@ -87,10 +87,14 @@ test('a test runner counts only where a command starts, never inside quoted text
 
 test('test summaries are read only from exact runner formats', () => {
   assert.deepEqual(parseTestSummary('# tests 4\n# pass 3\n# fail 1\n'), { tests: 4, pass: 3, fail: 1, parser: 'node-tap' });
+  assert.deepEqual(parseTestSummary('# tests 5\n# pass 4\n# fail 0\n# skipped 1\n# todo 0\n'),
+    { tests: 5, pass: 4, fail: 0, parser: 'node-tap', skipped: 1 });
   assert.deepEqual(parseTestSummary('ℹ tests 5\nℹ pass 5\nℹ fail 0'), { tests: 5, pass: 5, fail: 0, parser: 'node-spec' });
   assert.deepEqual(parseTestSummary('Tests:       1 failed, 11 passed, 12 total'), { tests: 12, pass: 11, fail: 1, parser: 'jest' });
   assert.deepEqual(parseTestSummary('===== 2 failed, 8 passed in 0.31s ====='), { tests: 10, pass: 8, fail: 2, parser: 'pytest' });
   assert.deepEqual(parseTestSummary('===== 8 passed in 0.31s ====='), { tests: 8, pass: 8, fail: 0, parser: 'pytest' });
+  assert.deepEqual(parseTestSummary('===== 8 passed, 2 skipped, 1 deselected in 0.31s ====='),
+    { tests: 8, pass: 8, fail: 0, parser: 'pytest', skipped: 2, deselected: 1 });
   assert.equal(parseTestSummary('all good, 3 tests passed'), null, 'prose is not a summary');
   assert.equal(parseTestSummary(''), null);
   // Every test failing, errors, other reporters, and an empty run.

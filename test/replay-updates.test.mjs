@@ -336,15 +336,19 @@ test('written outputs: the discover draft keeps exactly the thinking notes Repla
   assert.ok(dropped.every((n) => kept.includes(n)), 'nothing else differs');
 });
 
-test('written outputs: no command but view and the questions it answers can reach the code that reads updates', () => {
+test('only view, its questions and the private evaluation can reach the session parser', () => {
   // Every subcommand's module and everything it imports, statically or by a literal import().
   // A quoted path that names no file is text in a module (the demo week writes code), not an
   // import: a real one would fail to load. find, replay, problems, goals, brief and waiting (lib/ask.mjs)
-  // print what the view page shows and write no file, so they may reach it; nothing else may.
+  // share the view engine. The private evaluation samples message receipts from that same
+  // parser with progress updates disabled. No other command may reach the parser.
+  const evaluation = readFileSync(join(ROOT, 'lib', 'evaluate.mjs'), 'utf8');
+  assert.match(evaluation, /updates: false/);
+  assert.doesNotMatch(evaluation, /updates: true|privateText: true/);
   const bin = readFileSync(join(ROOT, 'bin', 'honestweek.mjs'), 'utf8');
   const commands = JSON.parse(bin.match(/const SUBCOMMANDS = (\[[^\]]*\])/)[1].replaceAll("'", '"'));
   const moduleOf = JSON.parse(bin.match(/const MODULE = (\{[^}]*\})/)[1].replace(/(\w+):/g, '"$1":').replaceAll("'", '"'));
-  const SHOWS_VIEW = new Set(['view', 'find', 'replay', 'problems', 'goals', 'brief', 'waiting']);
+  const SHOWS_VIEW = new Set(['evaluate', 'view', 'find', 'replay', 'problems', 'goals', 'brief', 'waiting']);
   for (const f of ['ask.mjs', 'ask-brief.mjs', 'ask-shape.mjs', 'ask-waiting.mjs', 'waiting.mjs', 'app-sessions.mjs']) assert.doesNotMatch(readFileSync(join(ROOT, 'lib', f), 'utf8'), /writeFileSync|appendFileSync|atomicWrite|createWriteStream|mkdirSync/, `the question commands write no file (${f})`);
   for (const f of ['resolve.mjs', 'scope.mjs', 'claims.mjs', 'brief.mjs', 'make.mjs', 'rules.mjs']) assert.doesNotMatch(readFileSync(join(ROOT, 'lib', 'review', f), 'utf8'), /writeFileSync|appendFileSync|atomicWrite|createWriteStream|mkdirSync/, `the brief writes no file (${f})`);
   assert.ok(commands.includes('discover') && commands.includes('view'));

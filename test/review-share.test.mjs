@@ -126,3 +126,22 @@ test('recipient reports separate a failed retry, an unread retry and a later edi
     assert.doesNotMatch(body, /retry-stale|retry-failed/);
   }
 });
+
+test('partial and revision-changed passes keep a visible next action in both recipients and the private view', async () => {
+  const { renderDashboard } = await import('../lib/review/dashboard.mjs');
+  for (const [scope, expected] of [[{ components: 'partial' }, /partial pass/i], [{ revision: 'conflict' }, /changed revision/i]]) {
+    const input = report();
+    input.followUp = [{ kind: 'failed-recovery', state: 'recovered', coverage: 'check-only',
+      scope, session, event, laterEvent: later, note: 'PRIVATE', next: 'PRIVATE' }];
+    const html = renderDashboard(input, '', { attention: true });
+    const data = JSON.parse(html.match(/id="dashboard-data" type="application\/json">([^<]+)/)[1]);
+    assert.equal(data.report.followUp[0].state, 'recovered');
+    assert.equal(data.cases[0].state, 'open');
+    assert.match(data.cases[0].note, expected);
+    assert.equal(data.attention.cases.counts.recovered, 0);
+    for (const item of data.shares) for (const body of [item.markdown, item.html]) {
+      assert.match(body, expected);
+      assert.doesNotMatch(body, /PRIVATE\b|No allowlisted follow-up action/);
+    }
+  }
+});

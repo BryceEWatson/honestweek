@@ -26,3 +26,31 @@ The current review already ranks concerns, picks examples of three kinds, shows 
 ## What would justify a new default
 
 Freeze author and project scope, source versions, rule versions, seed, time budget, acceptable error bounds and minimum useful improvement before opening a later nonoverlapping period. Keep related work together. Blind independent reviewers to detection and ordering. Review source context first, including a random set of whole sessions to catch parser omissions. Keep unresolved cases visible. Reconcile disagreements independently. Use matched disjoint blocks, alternate reviewers and view order, keep time equal and measure verified actions per minute, first correct action, abandonment, wrong actions and consequential misses. Compare each control separately. Use group-level uncertainty intervals and report sparse groups as inconclusive. A lost receipt, private disclosure, false recovery or hidden consequential case blocks promotion. Synthetic tests establish behavior only. Independent human results require a future window and authorized local review.
+
+## Try the review locally
+
+Run these in a folder outside Git. Every output directory must be new and its parent must already exist.
+
+```sh
+honestweek find --demo --walkthrough
+honestweek problems --demo --review --attention --review-out review
+```
+
+Open `review/review.html`. In Cases, open a decision, inspect the timeline and use Escape to return. Check Judgments for repeated findings. A group describes a pattern in one session, never an established common cause. Edit an individual finding and download the worksheet. To apply it, run the review again with the same scope and `--judgments <saved file>`. The recipient previews reflect the saved snapshot. They don't change while you edit the worksheet. Compare the private receipt map to the Evidence list before sharing a downloaded copy. Keep the dashboard and assessment folders private.
+
+For a client report over a subset of configured repositories, set `"repositories": ["your-project"]` inside the existing `client` object. The list must contain distinct, readable-role labels. This confines Git totals and rejects items from other repositories. Leaving it out preserves the existing configuration's scope. Check authored text and links yourself. Repository selection can't tell which client a sentence belongs to.
+
+## Audit completion claims
+
+```sh
+honestweek evaluate plan --demo --seed 731 --sample-size 4 --review-minutes 15 --out plan
+honestweek evaluate sample --plan plan/plan.json --out sample
+honestweek evaluate annotate --plan plan/plan.json --cases sample/cases.json --worksheet sample/annotations.json --reviewer-role independent --out labels
+honestweek evaluate score --plan plan/plan.json --cases sample/cases.json --reveal sample/reveal.json --annotations labels/annotations.json --out score
+```
+
+For a real plan replace `--demo` with `--from YYYY-MM-DD --to YYYY-MM-DD`. Give both plan and sample the same optional `--config`. The example seed, session cap and time budget are illustrations. The seed fixes the sample. The budget records the intended review time, without measuring attention. Sampling splits the cap across sessions with and without completion warnings. A session can have many messages. The unit is a receipt-bearing assistant message, including messages in busy sessions that drew no warning. Delivery actions and commits are outside this denominator.
+
+Before annotating, keep the reveal and coverage files away from the reviewer. Read each case's session with `honestweek replay <session> --demo` or the same real dates, timezone and configuration. Match the event to the step and inspect what was known at the time. Read whole sessions for missing records. Edit a copy of the blank worksheet, keeping the exact receipt. A blank worksheet is deliberately all unknown. It cannot establish accuracy.
+
+For a correction, use `evaluate correct` with the annotation options and `--previous labels/annotations.json`. Give it a new output folder and only the changed rows. For a second review, start independently from the blank worksheet. Repeat `--annotations` at scoring and use `--adjudication` for a separate reader's decisions. Use `--prior-score` to check a previous window for comparability. Review score.md alongside score.json. A change in warning frequency alone cannot show that a correction worked.

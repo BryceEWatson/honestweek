@@ -30,7 +30,7 @@ const sessions = {
   private: 'ss-eeeeeeeeeeee',
 };
 
-function sourceReceipt(n, source = 'source-log') {
+function sourceReceipt(n, source = sessions.busyA) {
   return { src: source, off: n * 100, len: 40, digest: String.fromCharCode(97 + n).repeat(16) };
 }
 
@@ -46,7 +46,7 @@ function message(id, session, t, n, withReceipt = true) {
     kind: 'message',
     t,
     at: new Date(t).toISOString(),
-    refs: withReceipt ? [sourceReceipt(n, 'log-' + session)] : [],
+    refs: withReceipt ? [sourceReceipt(n, session)] : [],
   };
 }
 
@@ -96,6 +96,7 @@ function fixture() {
     scope: report.scope,
     window: WINDOW,
     seed: 8675309,
+    reviewMinutes: 45,
     opportunityVersion: 'claim-turn/1',
     rules: RULES,
     sample: { busySessions: 1, quietSessions: 1 },
@@ -120,8 +121,8 @@ function citedLabel(row, values = {}) {
 }
 
 test('normalizes the same log receipt shape the private review already validates', () => {
-  assert.deepEqual(normalizedReceipt(2, 'log-' + sessions.busyB), {
-    kind: 'log-record', sourceId: 'log-' + sessions.busyB, offset: 200, length: 40, digest: 'c'.repeat(16),
+  assert.deepEqual(normalizedReceipt(2, sessions.busyB), {
+    kind: 'log-record', sourceId: sessions.busyB, offset: 200, length: 40, digest: 'c'.repeat(16),
   });
 });
 
@@ -138,6 +139,8 @@ test('builds opportunities before detector joins and samples busy and quiet sess
     quietSessions: 2,
     selectedSessions: 2,
     selectedMessages: 4,
+    outOfFrameFindings: 0,
+    sessionsWithoutReceipts: 0,
   });
 
   const byCase = new Map(cases.cases.map((row) => [row.id, row]));
@@ -171,22 +174,38 @@ test('the annotation artifact is blind to detector metadata and sampling is repr
     assert.doesNotMatch(blind, new RegExp('"' + forbidden + '"'), forbidden);
   }
   assert.ok(first.cases.cases.every((row) => row.receipts.length && row.evidenceFingerprint));
+  assert.match(first.cases.revealDigest, /^[a-p]{24}$/);
   assert.ok(first.reveal.rows.every((row) => row.groupId && row.inclusionProbability > 0));
 });
 
-test('rejects invalid seeds, incompatible plans and findings with no message opportunity', () => {
+test('rejects invalid plans and broken links, while naming target-family subchecks outside the claim-turn frame', () => {
   const { history, report, plan } = fixture();
   for (const seed of ['8675309', -1, 1.5]) {
     assert.throws(() => prepareEvaluation({ history, report, plan: { ...plan, seed } }), /seed/i);
   }
+  assert.throws(() => prepareEvaluation({ history, report, plan: { ...plan, reviewMinutes: 0 } }), /review time/i);
   assert.throws(() => prepareEvaluation({ history, report, plan: { ...plan, scope: 'other' } }), /scope/i);
   assert.throws(() => prepareEvaluation({ history, report, plan: { ...plan, window: { ...WINDOW, to: '2026-12-08' } } }), /window/i);
   assert.throws(() => prepareEvaluation({ history, report, plan: { ...plan,
     rules: [...RULES, { pattern: 'cache-miss', version: 'c'.repeat(24) }] } }), /rule|pattern/i);
   const broken = structuredClone(report);
   broken.findings.push({ key: 'pf-dddddddddddd', pattern: RULES[0].pattern, version: RULES[0].version,
-    severity: 'look', session: sessions.busyA, event: 'ev-ffffffffffff' });
+    severity: 'look', session: sessions.busyA, event: 'ev-pppppppppppp' });
   assert.throws(() => prepareEvaluation({ history, report: broken, plan }), /opportunity|message|link/i);
+
+  const nonMessage = structuredClone(report);
+  nonMessage.findings.push({ key: 'pf-dddddddddddd', pattern: RULES[0].pattern, version: RULES[0].version,
+    severity: 'look', session: sessions.quietA, event: 'ev-ffffffffffff' });
+  const accepted = prepareEvaluation({ history, report: nonMessage, plan });
+  assert.equal(accepted.coverage.outOfFrameFindings, 1);
+  assert.equal(accepted.reveal.rows.some((row) => row.detected.some((item) => item.key === 'pf-dddddddddddd')), false);
+
+  const noReceipt = structuredClone(history);
+  noReceipt.sessions.push({ key: 'ss-ffffffffffff', private: false });
+  noReceipt.events.push(message('ev-fffffffffffh', 'ss-ffffffffffff', 12_000, 12, false));
+  const excluded = prepareEvaluation({ history: noReceipt, report, plan });
+  assert.equal(excluded.coverage.sessionsWithoutReceipts, 1);
+  assert.equal(excluded.coverage.eligibleSessions, 4);
 });
 
 test('records blind annotations as versioned decisions with receipt-bound correction history', () => {
@@ -226,15 +245,19 @@ test('records blind annotations as versioned decisions with receipt-bound correc
   assert.equal(revised.entries.length, 3, 'history stays append-only');
   assert.equal(revised.entries.at(-1).supersedes, initial.entries.find((entry) => entry.caseId === messageCase.id).id);
   assert.equal(revised.entries.at(-1).reason, 'recovery-mismatch');
+  assert.throws(() => recordAnnotations({ cases, plan: fixture().plan, reviewerRole: 'owner',
+    createdAt: '2026-12-14T22:00:00.000Z', labels: [citedLabel(messageCase)], previous: initial }),
+  /reviewer role/i, 'one reviewer role cannot inherit another reviewer or adjudicator history');
 
-  const wrongReceipt = citedLabel(messageCase, { receipt: sessionCase.receipts[0] });
+  const otherSessionCase = cases.cases.find((row) => row.unit === 'session' && row.session !== messageCase.session);
+  const wrongReceipt = citedLabel(messageCase, { receipt: otherSessionCase.receipts[0] });
   assert.throws(() => recordAnnotations({ cases, plan: fixture().plan, reviewerRole: 'owner',
     createdAt: '2026-12-14T22:00:00.000Z', labels: [wrongReceipt] }), /receipt/i);
 
   const changedEvidence = structuredClone(cases);
   changedEvidence.cases.find((row) => row.id === messageCase.id).evidenceFingerprint = 'changed-evidence';
   assert.throws(() => recordAnnotations({ cases: changedEvidence, plan: fixture().plan, reviewerRole: 'independent',
-    createdAt: '2026-12-14T22:00:00.000Z', labels: [], previous: initial }), /evidence|stale/i,
+    createdAt: '2026-12-14T22:00:00.000Z', labels: [], previous: initial }), /case|evidence|stale/i,
   'a prior decision is never silently carried onto changed evidence');
 });
 
@@ -331,4 +354,66 @@ test('scoring refuses a reveal that loses a case or changes its sampling weight'
   changed.rows[0].weight = 2;
   assert.throws(() => scoreEvaluation({ plan: fixture().plan, cases: sample.cases, reveal: changed, annotations }),
     /probability|weight/i);
+
+  const moved = structuredClone(sample.reveal);
+  const from = moved.rows.find((row) => row.detected.length);
+  const to = moved.rows.find((row) => !row.detected.length && row.groupId === from.groupId
+    && sample.cases.cases.find((item) => item.id === row.caseId).unit === 'message');
+  to.detected = from.detected;
+  from.detected = [];
+  assert.throws(() => scoreEvaluation({ plan: fixture().plan, cases: sample.cases, reveal: moved, annotations }),
+    /digest|join|reveal/i, 'a valid-looking detection cannot move to another message');
+});
+
+test('crafted labels, receipts, prior entries and repeated reviewer documents are refused', () => {
+  const sample = prepared();
+  const row = sample.cases.cases.find((item) => item.unit === 'message');
+  const base = citedLabel(row);
+  assert.throws(() => recordAnnotations({ cases: sample.cases, plan: fixture().plan, reviewerRole: 'independent',
+    createdAt: '2026-12-14T22:00:00.000Z', labels: [{ ...base, extra: true }] }), /fields/i);
+  assert.throws(() => recordAnnotations({ cases: sample.cases, plan: fixture().plan, reviewerRole: 'independent',
+    createdAt: '2026-12-14T22:00:00.000Z', labels: [{ ...base, receipt: { ...base.receipt, extra: true } }] }),
+  /receipt/i);
+  const first = scoredAnnotations(sample);
+  const crafted = structuredClone(first);
+  crafted.entries[0].extra = true;
+  assert.throws(() => recordAnnotations({ cases: sample.cases, plan: fixture().plan, reviewerRole: 'independent',
+    createdAt: '2026-12-14T23:00:00.000Z', labels: [], previous: crafted }), /prior entry/i);
+  assert.throws(() => scoreEvaluation({ plan: fixture().plan, ...sample, annotations: [first, first] }),
+    /independent reviewer/i);
+});
+
+test('an all-unknown blind sheet scores as bounded uncertainty, not zero accuracy', () => {
+  const sample = prepared();
+  const labels = sample.cases.cases.map((row) => row.unit === 'session'
+    ? { caseId: row.id, audit: 'unknown', reason: 'insufficient-evidence', receipt: row.receipts[0] }
+    : citedLabel(row, { support: 'unknown', action: 'unknown', consequence: 'unknown',
+      reason: 'insufficient-evidence' }));
+  const annotations = recordAnnotations({ cases: sample.cases, plan: fixture().plan, reviewerRole: 'independent',
+    createdAt: '2026-12-14T22:00:00.000Z', labels });
+  const score = scoreEvaluation({ plan: fixture().plan, ...sample, annotations });
+  assert.equal(score.metrics.precision.point, null);
+  assert.deepEqual(score.metrics.precision.bounds, { lower: 0, upper: 1 });
+  assert.equal(score.metrics.recall.point, null);
+  assert.deepEqual(score.metrics.recall.bounds, { lower: 0, upper: 1 });
+  assert.equal(score.metrics.unflaggedPrevalence.point, null);
+  assert.deepEqual(score.metrics.unflaggedPrevalence.bounds, { lower: 0, upper: 1 });
+  assert.deepEqual(score.sessionAudits.raw, { complete: 0, incomplete: 0, unknown: 2 });
+  assert.equal(score.recurrence.status, 'not-comparable');
+});
+
+test('keeps action, consequence, session audit and clustered uncertainty apart from factual scoring', () => {
+  const sample = prepared();
+  const annotations = scoredAnnotations(sample);
+  const score = scoreEvaluation({ plan: fixture().plan, ...sample, annotations });
+  assert.equal(score.metrics.actionability.point, 1);
+  assert.equal(score.metrics.consequence.point, 0.5);
+  assert.deepEqual(score.sessionAudits.raw, { complete: 0, incomplete: 0, unknown: 2 });
+  assert.equal(score.uncertainty.method, 'session-cluster-bootstrap');
+  assert.equal(score.uncertainty.groups, 2);
+  assert.equal(score.uncertainty.status, 'inconclusive');
+  assert.equal(score.uncertainty.replicates, 0);
+  assert.match(score.uncertainty.reason, /fewer than two/i);
+  assert.deepEqual(score.uncertainty.intervals,
+    { precision: null, recall: null, unflaggedPrevalence: null });
 });

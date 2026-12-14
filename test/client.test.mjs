@@ -501,6 +501,8 @@ test('client scope excludes unrelated activity and refuses a cited excluded repo
   const bad = clientWorkspace({ repo, items: wrong, config });
   assert.equal((await build(bad.work)).code, 2);
   assert.equal(existsSync(bad.out), false);
+  assert.throws(() => normalizeConfig({ ...config, identity: { authorEmails: [ME] },
+    output: { mode: 'client' }, repos: [config.repos[0], { path: other, label: 'app', role: 'display' }] }), /repositories/);
   for (const repositories of [[], ['unknown'], ['app', 'app'], 'app']) {
     assert.throws(() => normalizeConfig({ ...config, identity: { authorEmails: [ME] },
       output: { mode: 'client' }, client: { ...config.client, repositories } }), /repositories/);

@@ -119,7 +119,13 @@ function attentionReport() {
   });
   input.followUp = [
     ...Array.from({ length: 55 }, (_, index) => item('scope', 'uncertain', sessions[index % 2], eventId(200 + index), 1)),
-    item('failed-recovery', 'open', sessions[0], event.failed, 10, { evidenceEvent: event.failed, laterEvent: event.laterFailed }),
+    item('failed-recovery', 'open', sessions[0], event.failed, 10, {
+      evidenceEvent: event.failed, laterEvent: event.laterFailed,
+      attempts: [
+        { event: event.failed, relation: 'initial', result: 'failed', reason: 'recorded failure' },
+        { event: event.laterFailed, relation: 'retry', result: 'failed', coverage: { selected: 'unit' } },
+      ],
+    }),
     item('failed-recovery', 'open', sessions[0], event.ambiguous, 12, { evidenceEvent: event.ambiguous, laterEvent: event.ambiguousLater }),
     item('review-claim', 'uncertain', sessions[0], event.reviewClaim, 13, { key: keys[0], pattern: 'claim-contradicts-evidence' }),
     item('failed-claim', 'open', sessions[1], event.failedClaim, 16, { evidenceEvent: event.failed, laterEvent: event.claimLater }),
@@ -232,6 +238,7 @@ test('the opt-in dashboard exposes independent attention controls and stable HTM
   assert.match(html, /data-attention-controls/);
   assert.match(html, /id="attention-case-toggle"/);
   assert.match(html, /id="attention-repeat-toggle"/);
+  assert.match(html, /id="judgment-repeat-toggle"/);
   assert.match(html, /data-attention-section="failed-again"/);
   assert.match(html, /data-attention-section="claims"/);
   assert.match(html, /data-judgment-group/);
@@ -239,6 +246,12 @@ test('the opt-in dashboard exposes independent attention controls and stable HTM
     'the failed retry beyond the first 50 cases has a direct route');
   assert.match(html, /data-case-index="56"/,
     'an inconsistent attention candidate remains in the complete case list');
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.doesNotThrow(() => new Script(scripts.at(-1)[1]), 'the opt-in interaction script parses');
+  assert.match(scripts.at(-1)[1], /group\.open = !!repeatToggle\?\.disabled \|\| !repeatToggle\?\.checked/,
+    'a disabled or unchecked fold control leaves every member expanded');
+  assert.match(scripts.at(-1)[1], /if \(matches && \(q \|\| project\)\) group\.open = true/,
+    'search and project matches open a folded group');
 });
 
 test('attention uses typed same-session outcomes and keeps review warnings distinct from failed claims', () => {
@@ -262,6 +275,28 @@ test('attention uses typed same-session outcomes and keeps review warnings disti
   assert.deepEqual(attention.cases.unknown.map((item) => ({ index: item.index, reason: item.reason })), [
     { index: 56, reason: 'ambiguous-later-result' },
   ]);
+  const html = renderDashboard(input, worksheetFor(input), { attention: true });
+  assert.match(html, /data-case-index="59"[^>]+data-attention-class="missing"/);
+  assert.match(html, /data-case-index="60"[^>]+data-attention-class="unreadable"/);
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  assert.match(script, /attentionClassFilter = value/);
+  assert.match(script, /by\('#case-search'\)\.value = ''/,
+    'a direct attention link clears stale case filters before applying its typed class');
+});
+
+test('case inspection keeps typed attempt history, reason and coverage available to the local dialog', () => {
+  const input = attentionReport();
+  const html = renderDashboard(input, worksheetFor(input), { attention: true });
+  const data = dashboardData(html);
+  assert.deepEqual(data.report.followUp[55].attempts.map(({ relation, result, reason, coverage }) =>
+    ({ relation, result, reason, coverage })), [
+    { relation: 'initial', result: 'failed', reason: 'recorded failure', coverage: undefined },
+    { relation: 'retry', result: 'failed', reason: undefined, coverage: { selected: 'unit' } },
+  ]);
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  for (const field of ['source?.attempts', 'attempt.relation', 'attempt.reason', 'row.reason', 'attempt.coverage', 'row.coverage']) {
+    assert.ok(script.includes(field), field);
+  }
 });
 
 test('repeat folding preserves every finding key and never mixes projects, versions, severity or decisions', () => {
