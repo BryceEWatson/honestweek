@@ -4,6 +4,8 @@
 [data-page="problems"] .pwrap { max-width: 1120px; }
 .pview { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .pview[hidden], .psec[hidden], .pcards[hidden] { display: none; }
+#reviewExport { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+#reviewExport[hidden] { display: none; }
 .phead .lead { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 .eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .psec { display: flex; flex-direction: column; gap: 12px; }
