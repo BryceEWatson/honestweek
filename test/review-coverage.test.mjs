@@ -81,6 +81,7 @@ test('counts a current claim and readable test result without treating it as pro
     messages: 1,
     unreadMessages: 0,
     missingReceipts: 0,
+    missingTimestamps: 0,
     claims: 1,
     currentClaims: 1,
     staleClaims: 0,

@@ -121,6 +121,7 @@ test('preserves quoted arguments and rejects compound checks as recovery evidenc
     ['failed', 'open', null],
     ['compound-failure', 'uncertain', null],
   ]);
+  assert.equal(got[0].reason, 'check-selection-conflict');
   assert.match(got[1].note, /cannot be matched reliably/);
 });
 

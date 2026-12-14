@@ -39,6 +39,26 @@ test('a changed receipt warrants review even if the state is unchanged', () => {
   assert.throws(() => compareReview(sample(), first, '', events));
 });
 
+test('typed evidence changes do not invalidate an existing finding judgment', () => {
+  const first = compareReview(sample(), null, judge('useful'), events);
+  const next = sample();
+  next.verification.rows[0].reason = 'later-edit';
+  next.verification.rows[0].scope = { revision: 'unknown', components: 'partial' };
+  compareReview(next, first, '', events);
+  assert.equal(next.findings[0].decision, 'useful', 'the finding receipt and version still bind its judgment');
+  assert.equal(next.verification.rows[0].change, 'changed', 'the evidence row still exposes its new limitation');
+});
+
+test('an unknown-time evidence row survives checkpoint comparison by its receipt and recorded date', () => {
+  const current = sample();
+  Object.assign(current.verification.rows[0], { state: 'unread', reason: 'missing-timestamp', scope: { components: 'unknown' } });
+  const first = compareReview(current, null, '', events);
+  const next = sample();
+  Object.assign(next.verification.rows[0], { state: 'unread', reason: 'missing-timestamp', scope: { components: 'unknown' } });
+  compareReview(next, structuredClone(first), '', events);
+  assert.equal(next.verification.rows[0].change, 'seen');
+});
+
 test('local landing census cannot mix repositories, claim excluded commits or read display repositories', () => {
   const repos = ['one', 'two', 'three', 'hidden'].map((label, i) => ({ label, path: label, role: i === 3 ? 'display' : 'featured' }));
   const history = { window: { startT: 0, endT: 1000 }, _sessionRepo: () => 'one' };
@@ -161,7 +181,7 @@ test('demo CLI emits a review a person can edit and compare without publishing',
   assert.ok(first.projects.some((p) => p.sessions.length));
   assert.ok(Array.isArray(first.followUp));
   assert.ok(first.trace.length);
-  assert.ok(first.followUp.every((c) => [c.event, c.evidenceEvent, c.laterEvent].filter(Boolean)
+  assert.ok(first.followUp.every((c) => [c.event, c.evidenceEvent, c.laterEvent, ...(c.attempts ?? []).map((attempt) => attempt.event)].filter(Boolean)
     .every((id) => first.trace.some((row) => row.event === id))));
   assert.ok(first.trace.every((row) => row.at && row.kind && !('text' in row) && !('command' in row)));
   assert.ok(first.followUp.every((c) => first.projects.some((p) => p.sessions.includes(c.session)) && c.event));

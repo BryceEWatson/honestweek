@@ -386,6 +386,14 @@ test("the demo week's older-format Codex sessions read exactly as before", async
     findings: norm(r.patterns.flatMap((p) => p.findings.filter((f) => cx(f.session)).map((f) => ({ p: p.id, ...f })))),
   };
   const want = JSON.parse(readFileSync(new URL('./fixtures/codex-legacy-demo-reading.json', import.meta.url), 'utf8'));
+  // Four TAP summaries in the original logs explicitly recorded one skip each.
+  // Assert the added evidence separately and keep the original fixture intact.
+  const omissions = got.events.filter(e => e.derived?.tests?.skipped !== undefined);
+  assert.deepEqual(omissions.map(({ derived: { tests: t } }) => [t.parser, t.tests, t.pass, t.fail, t.skipped]), [
+    ['node-tap', 14, 13, 0, 1], ['node-tap', 15, 13, 1, 1],
+    ['node-tap', 15, 14, 0, 1], ['node-tap', 13, 12, 0, 1],
+  ]);
+  for (const e of omissions) delete e.derived.tests.skipped;
   assert.equal(got.events.length, 81);
   assert.deepEqual(got, want);
 });
