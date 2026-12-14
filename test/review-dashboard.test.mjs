@@ -235,6 +235,10 @@ test('the opt-in dashboard exposes independent attention controls and stable HTM
   const html = renderDashboard(input, worksheetFor(input), { attention: true });
   const data = dashboardData(html);
   assert.equal(data.attention?.enabled, true);
+  const linked = input.followUp.find(item => item.key);
+  const card = html.split('data-case-index="' + input.followUp.indexOf(linked) + '"')[1].split('>')[0];
+  const search = card.match(/data-search="([^"]+)"/)[1];
+  for (const id of [linked.key, linked.session, linked.event]) assert.ok(search.includes(id.toLowerCase()));
   assert.match(html, /data-attention-controls/);
   assert.match(html, /id="attention-case-toggle"/);
   assert.match(html, /id="attention-repeat-toggle"/);

@@ -210,7 +210,7 @@ test('rejects invalid plans and broken links, while naming target-family subchec
 });
 
 test('records blind annotations as versioned decisions with receipt-bound correction history', () => {
-  const { cases } = prepared();
+  const { cases, reveal } = prepared();
   const messageCase = cases.cases.find((row) => row.unit === 'message');
   const sessionCase = cases.cases.find((row) => row.unit === 'session');
   const initial = recordAnnotations({
@@ -244,6 +244,8 @@ test('records blind annotations as versioned decisions with receipt-bound correc
     previous: initial,
   });
   assert.equal(revised.entries.length, 3, 'history stays append-only');
+  assert.throws(() => scoreEvaluation({ plan: fixture().plan, cases, reveal, annotations: [initial, revised] }),
+    /independent reviewer/, 'a correction is not another independent review');
   assert.equal(revised.entries.at(-1).supersedes, initial.entries.find((entry) => entry.caseId === messageCase.id).id);
   assert.equal(revised.entries.at(-1).reason, 'recovery-mismatch');
   assert.throws(() => recordAnnotations({ cases, plan: fixture().plan, reviewerRole: 'owner',

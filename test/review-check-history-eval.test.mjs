@@ -246,6 +246,21 @@ test('a recorded revision-changing edit is disclosed and never promoted to full 
   assert.equal(item?.scope?.environment, 'unknown', 'the current engine has no environment fingerprint');
 });
 
+test('a retry on a changed revision does not recover the earlier completion claim', () => {
+  const failure = action('claim-failure', 1, { result: 'error', tests: { pass: 0, fail: 1, suitesFailed: 0 } });
+  const claim = message('changed-revision-claim', 2);
+  const repair = action('claim-repair', 3, { edit: true, command: 'apply patch' });
+  const pass = action('claim-pass', 4, { tests: { pass: 4, fail: 0, suitesFailed: 0 } });
+  const h = history([failure, claim, repair, pass]);
+  const verification = reviewCoverage(h);
+  const item = followUp(h, verification, [])
+    .find((row) => row.kind === 'failed-claim' && row.event === claim.id);
+
+  assert.deepEqual([item?.state, item?.laterEvent], ['open', pass.id]);
+  assert.match(item?.note ?? '', /changed revision/i);
+  assert.match(item?.next ?? '', /intended revision/i);
+});
+
 test('a receipt-bearing run with no usable time stays visible as unknown evidence', () => {
   const run = action('undated', 3, { tests: { pass: 2, fail: 0, suitesFailed: 0 } });
   delete run.t;
