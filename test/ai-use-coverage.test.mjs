@@ -120,5 +120,9 @@ test('buildReport adds coverage to every format only when requested', () => {
     const report = buildReport({ inputs, out, coverage: true });
     assert.equal(report.ok, true, out);
     assert.match(report.text, /Evidence coverage/);
+    if (out.endsWith('.html')) {
+      assert.match(report.text, /<table class="questions">/);
+      assert.match(report.text, /@media\(max-width:38rem\)/);
+    }
   }
 });
