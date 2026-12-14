@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { makeTempDir } from './helpers/temp-dir.mjs';
 import { runAsk } from '../lib/ask.mjs';
 import { compareReview, schema, worksheet } from '../lib/review/progress.mjs';
-import { saveReview } from '../lib/review/report.mjs';
+import { reviewScope, saveReview } from '../lib/review/report.mjs';
 import { landingCoverage } from '../lib/review/landings.mjs';
 
 const at = '2025-03-14T10:00:00.000Z';
@@ -22,6 +22,14 @@ const sample = () => ({
     receipt: { kind: 'log-record', sourceId: session, offset: 1, length: 10, digest: 'a'.repeat(16) } }] },
 });
 const judge = (word) => key + ' ' + word + ' ' + version;
+
+test('author filters bind a comparison without exposing any email', () => {
+  const scope = (...authorEmails) => reviewScope({ config: { repos: [], identity: { authorEmails } } });
+  const initial = scope('you@example.com');
+  assert.match(initial, /^[a-p]{24}$/);
+  assert.equal(initial, scope('YOU@example.com'));
+  assert.notEqual(initial, scope('you@example.com', 'second@example.com'));
+});
 
 test('a changed receipt warrants review even if the state is unchanged', () => {
   const first = compareReview(sample(), null, '', events);

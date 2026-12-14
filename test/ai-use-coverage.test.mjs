@@ -30,6 +30,15 @@ test('coverage is opt-in, so the existing report is byte-identical without it', 
   assert.equal(parseAiUseArgs(['--coverage']).flags.has('--coverage'), true);
 });
 
+test('records outside the requested period provide no reassurance about the requested dates', () => {
+  const facts = analyze([input('input 1', [record('input 1', 2, 1)])], {
+    coverage: true, from: '2026-12-01', to: '2026-12-31',
+  });
+  assert.equal(facts.totals.records, 0);
+  assert.equal(facts.coverage.inputs[0].recordsUsed, 0);
+  for (const q of facts.coverage.questions) assert.equal(q.answer, 'unknown', q.id);
+});
+
 test('an exact duplicate input counts once and an overlapping export cannot inflate totals', () => {
   const duplicate = analyze([
     input('input 1', [record('input 1', 2, 2)]),

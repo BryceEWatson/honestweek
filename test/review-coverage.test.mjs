@@ -200,13 +200,29 @@ test('a failed CI read is inconclusive and a different checkout cannot back an u
   const h = history([
     action('other', 1, { tests: { pass: 3, fail: 0 }, workdir: '/another' }),
     message('local', 2, 'Tests pass.'),
-    action('ci', 3, { result: 'error', command: 'cd worktree && gh pr checks 12' }),
+    action('ci', 3, { result: 'error', command: 'echo checking && gh pr checks 12' }),
     message('remote', 4, 'CI is green.'),
   ]);
   h._raw = { cwdOfSource: new Map([['opaque-source', '/project']]) };
   const claims = reviewCoverage(h).rows.filter((r) => r.kind === 'claim');
   assert.equal(claims.find((r) => r.stepId === 'local').state, 'unlinked');
   assert.equal(claims.find((r) => r.claimKind === 'ci-green').state, 'unread');
+});
+
+test('concurrent edits, directory changes and another checkout’s CI never establish a pass', () => {
+  const h = history([
+    action('edit', 1, { edit: true, endMinute: 4 }),
+    action('early', 2, { tests: { pass: 2, fail: 0 }, endMinute: 3 }),
+    message('during', 5, 'Tests pass.'),
+    action('moved', 6, { tests: { pass: 2, fail: 0 }, command: 'cd ../main && node --test' }),
+    message('after', 7, 'Tests pass.'),
+    action('ci', 8, { workdir: '/another', command: 'gh pr checks 4' }),
+    message('remote', 9, 'CI is green.'),
+  ]);
+  h._raw = { cwdOfSource: new Map([['opaque-source', '/project']]) };
+  const rows = reviewCoverage(h).rows;
+  assert.equal(rows.find((r) => r.stepId === 'early').state, 'stale');
+  for (const id of ['during','after','remote']) assert.equal(rows.find((r) => r.stepId === id).state, 'unlinked');
 });
 
 test('an eligible event without a receipt is counted as missing evidence and emits no row', () => {
