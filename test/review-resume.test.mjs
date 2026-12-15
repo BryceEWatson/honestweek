@@ -137,7 +137,7 @@ test('checkpoint import restores exact decisions without changing the automatic 
   assert.equal(selects[0].value, 'routine');
   assert.equal(selects[1].value, 'useful');
   assert.equal(elements['#resume-state'].dataset.state, 'saved');
-  assert.match(elements['#resume-message'].textContent, /restored 2 judgments/i);
+  assert.match(elements['#resume-message'].textContent, /restored 2 rows, including unjudged findings/i);
   assert.match(elements['#resume-message'].textContent, /rerun/i);
   assert.equal(JSON.stringify(data.report.automatic), automaticBefore, 'frozen routing is not recomputed or edited in the page');
 });

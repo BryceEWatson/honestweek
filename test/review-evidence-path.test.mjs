@@ -67,6 +67,9 @@ test('automatic judgments expose a receipt-bound evidence action and compact exa
   assert.ok(path.timeline.some((point) => point.role === 'related check' && point.event === 'ev-bbbbbbbbbbbb'));
   assert.ok(path.timeline.some((point) => point.role === 'later evidence' && point.event === 'ev-cccccccccccc'));
   assert.ok(path.timeline.some((point) => point.detail.includes('1 failed')));
+  assert.equal(path.openSource, 'honestweek view --demo --page "replay.html?session=ss-aaaaaaaaaaaa#~ev-aaaaaaaaaaaa"');
+  assert.match(html, /Copy source command/);
+  assert.match(html, /Your judgment/);
   assert.match(path.command, /^honestweek problems --finding pf-aaaaaaaaaaaa --demo$/);
   assert.doesNotMatch(JSON.stringify(path), /rawText|transcript|prompt/i);
 
@@ -75,6 +78,20 @@ test('automatic judgments expose a receipt-bound evidence action and compact exa
   assert.match(script, /replaceChildren\(\)/, 'dialog evidence is assembled through textContent nodes');
   assert.match(script, /data-return-focus/);
   assert.match(script, /addEventListener\('cancel'/, 'Escape follows the native close path');
+});
+
+test('a related action without a test result is never described as a check', () => {
+  const report = automaticReport();
+  const finding = report.findings[0];
+  finding.related = report.trace[0].event;
+  report.trace[0] = { session: finding.session, event: finding.related, kind: 'action', result: null };
+  report.verification.rows = [];
+  report.followUp = [];
+  const path = dataOf(renderDashboard(report, '', { attention: true })).judgmentEvidence[finding.key];
+  const point = path.timeline.find(item => item.event === finding.related);
+  assert.equal(point.role, 'related action');
+  assert.doesNotMatch(point.detail, /passed|failed/);
+  assert.ok(path.timeline.every(item => !item.event.includes('#route')));
 });
 
 test('automatic overview samples one initial card per pattern and labels safe context', () => {

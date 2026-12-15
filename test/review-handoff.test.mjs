@@ -27,6 +27,7 @@ test('handoff controls exist only for automatic review and start with no recipie
   const html = handoffControls(report());
   assert.match(html, /data-handoff-controls/);
   assert.match(html, /Made-up example/);
+  assert.match(html, /Compare the reported success with the failed check/);
   assert.equal((html.match(/data-handoff-select/g) ?? []).length, 2);
   assert.doesNotMatch(html, /data-handoff-select[^>]+checked/);
   assert.doesNotMatch(html, /PRIVATE raw|ss-private/);
