@@ -353,6 +353,15 @@ test('check-only recovery requires an exact current pass after the completed fai
 
   assert.deepEqual(output.checks, [{ index: 0, disposition: 'recovered', reason: 'later-pass-check-only' }]);
 
+  for (const relation of ['overlap', 'conflict', 'match']) {
+    const extra = structuredClone(report);
+    extra.followUp[0].attempts.splice(1, 0, {
+      event: eventId(202), relation, state: 'unread', result: 'unread', receipt: logReceipt(202),
+    });
+    assert.equal(deriveAutomatic(extra).checks[0].disposition, 'needs-review',
+      'a chain with a conflicting or unverified middle attempt requires inspection');
+  }
+
   const noEnd = structuredClone(report);
   delete noEnd.trace[0].endAt;
   assert.equal(deriveAutomatic(noEnd).checks[0].disposition, 'needs-review');
@@ -535,4 +544,25 @@ test('a useful human decision survives a gap only when the same evidence returns
   }
   absent.outstanding[0].decision = 'routine';
   assert.throws(() => reviewHistory(absent));
+});
+
+test('changing a recorded result invalidates an unchanged invocation even when the counts and times match', async () => {
+  const { automaticTraceEvidence } = await import('../lib/review/report.mjs');
+  const sample = reportFor([finding(54, 'oversized-tool-output')]);
+  const reference = digest => ({ src: 'cc-abcdefgh', off: 900, len: 40, digest });
+  const original = reference('a'.repeat(16));
+  const result = reference('b'.repeat(16));
+  const event = { session: 'cc-abcdefgh', refs: [original, result], end: { t: START + 55 * 60_000, ref: result } };
+  const route = () => {
+    Object.assign(sample.trace[0], automaticTraceEvidence(event));
+    return deriveAutomatic(sample).rows[0].fingerprint;
+  };
+  const before = route();
+  assert.equal(sample.trace[0].receipt.digest, original.digest);
+  event.end.ref = reference('c'.repeat(16));
+  assert.notEqual(route(), before, 'a separate result receipt must count');
+  event.end.ref = result;
+  event.refs[1] = reference('d'.repeat(16));
+  assert.notEqual(route(), before, 'all contributing records must count');
+  assert.equal(sample.trace[0].receipt.digest, original.digest);
 });
