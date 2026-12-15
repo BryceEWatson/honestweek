@@ -124,15 +124,16 @@ test('the demo text opens with a short evidence summary; real briefs opt in and 
   const o = await json(['#14'], DEMO_WEEK);
   const t = briefText(o, 'honestweek');
   const top = t.slice(0, t.indexOf('\nThe change'));
+  assert.match(top, /No recorded check covers the final tree\. Rerun the relevant checks on the latest tree\.[\s\S]*\nSafe to repeat\n/);
   assert.match(top, /\nSafe to repeat\n/);
   assert.match(top, /The local record identifies 1 author session \(inferred, brief\.author-session\)\./);
-  assert.match(top, /The local record contains 1 check recorded as passed \(inferred, shell\.test\)\./);
+  assert.match(top, /The local record contains 1 historical check recorded as passed \(inferred, shell\.test\)\./);
   assert.match(top, /The git diff identifies 1 changed test file and 6 added assertion lines \(inferred, brief\.test-diff\)\./);
   assert.match(top, /\nStill unverified\n/);
   assert.match(top, /The only recorded check is stale because an edit to the change came after it \(derived\)\./);
   assert.match(top, /Whether it landed isn't confirmed by GitHub\. The local brief infers a landing \(inferred, brief\.landed-subject\)\./);
   assert.match(top, /Remote CI and GitHub reviews aren't checked because this brief reads no network\./);
-  assert.ok(top.trimEnd().split('\n').length <= 14, top);
+  assert.ok(top.trimEnd().split('\n').length <= 15, top);
   assert.doesNotMatch(top, /;/);
 
   const check = o.checks.items[0];
@@ -153,7 +154,38 @@ test('the demo text opens with a short evidence summary; real briefs opt in and 
   assert.match(mixedTop, /1 recorded check was recorded as failed\. The Checks section names each receipt\./);
   assert.match(mixedTop, /2 of 3 recorded checks are stale for more than one reason\. The Checks section names each receipt\./);
   assert.match(mixedTop, /Remote CI and GitHub reviews aren't checked because this brief reads no network\./);
-  assert.doesNotMatch(mixedTop, /infers a landing|;/);
+  assert.doesNotMatch(mixedTop, /No recorded check covers the final tree|infers a landing|;/);
+
+  const unknownWhy = briefText({
+    ...o,
+    demo: false,
+    change: { ...o.change, landed: null },
+    checks: {
+      total: 2,
+      items: [
+        { ...check, event: 'unknown-stale', currency: { state: 'stale', evidence: 'inferred', why: 'unknown' } },
+        { ...check, event: 'unknown-currency', currency: { state: 'unknown', evidence: 'missing', why: 'unknown' } }
+      ]
+    }
+  }, 'honestweek', true);
+  const unknownTop = unknownWhy.slice(0, unknownWhy.indexOf('\nThe change'));
+  assert.match(unknownTop, /1 of 2 recorded checks is stale \(inferred\)\. The Checks section names each receipt\./);
+  assert.doesNotMatch(unknownTop, /No recorded check covers the final tree|more than one reason/);
+
+  const staleFailure = briefText({
+    ...o,
+    demo: false,
+    change: { ...o.change, landed: null },
+    sessions: { total: 0, items: [] },
+    checks: {
+      total: 1,
+      items: [{ ...check, result: 'failed', tests: { passed: 0, failed: 1 }, currency: { state: 'stale', evidence: 'derived', why: 'edit' } }]
+    },
+    tests: { ...o.tests, files: { total: 0, items: [] }, assertions: { added: 0 } }
+  }, 'honestweek', true);
+  const staleFailureTop = staleFailure.slice(0, staleFailure.indexOf('\nThe change'));
+  assert.match(staleFailureTop, /No recorded check covers the final tree\. Rerun the relevant checks on the latest tree\.\nStill unverified\n/);
+  assert.doesNotMatch(staleFailureTop, /Safe to repeat|earlier passes/);
 
   const real = (await asked(['#20'])).out;
   assert.doesNotMatch(real, /\nSafe to repeat\n|\nStill unverified\n/);

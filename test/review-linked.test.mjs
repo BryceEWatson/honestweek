@@ -140,29 +140,38 @@ test('does not link on proximity, ambiguous evidence, invalid bounds or boundary
 });
 
 test('rejects multiple intervening edits instead of choosing one by proximity', () => {
-  const failed = event(1);
-  const firstEdit = event(2);
-  const secondEdit = event(3);
-  const firstClaim = event(4);
-  const secondClaim = event(5);
-  const input = report({
-    findings: [
-      finding('pf-aaaaaaaaaaaa', firstEdit, 90, { pattern: 'test-tampering' }),
-      finding('pf-bbbbbbbbbbbb', secondEdit, 100, { pattern: 'test-tampering' }),
-      finding('pf-cccccccccccc', firstClaim, 120, { pattern: 'claim-contradicts-evidence', related: failed }),
-      finding('pf-dddddddddddd', secondClaim, 130, { pattern: 'claim-contradicts-evidence', related: failed }),
-    ],
-    trace: [
-      trace(failed, 60, { endAt: at(61), result: 'failed', failed: 1 }),
-      trace(firstEdit, 90), trace(secondEdit, 100), trace(firstClaim, 120), trace(secondClaim, 130),
-    ],
-    verification: [{
-      kind: 'test-result', state: 'failed', result: 'failed', sessionId: session,
-      stepId: failed, at: at(60), receipt: receipt(60),
-    }],
-  });
+  const cases = [
+    { name: 'two edits with receipts', mutate: () => {} },
+    { name: 'a second edit without a receipt', mutate: (x) => { x.trace[2].receipt = undefined; } },
+    {
+      name: 'a second edit without a parseable time',
+      mutate: (x) => { x.findings[1].at = 'not-a-time'; x.trace[2].at = 'not-a-time'; },
+    },
+  ];
 
-  assert.deepEqual(linkedFindings(input), {});
+  for (const { name, mutate } of cases) {
+    const failed = event(1);
+    const firstEdit = event(2);
+    const secondEdit = event(3);
+    const claimed = event(4);
+    const input = report({
+      findings: [
+        finding('pf-aaaaaaaaaaaa', firstEdit, 90, { pattern: 'test-tampering' }),
+        finding('pf-bbbbbbbbbbbb', secondEdit, 100, { pattern: 'test-tampering' }),
+        finding('pf-cccccccccccc', claimed, 120, { pattern: 'claim-contradicts-evidence', related: failed }),
+      ],
+      trace: [
+        trace(failed, 60, { endAt: at(61), result: 'failed', failed: 1 }),
+        trace(firstEdit, 90), trace(secondEdit, 100), trace(claimed, 120),
+      ],
+      verification: [{
+        kind: 'test-result', state: 'failed', result: 'failed', sessionId: session,
+        stepId: failed, at: at(60), receipt: receipt(60),
+      }],
+    });
+    mutate(input);
+    assert.deepEqual(linkedFindings(input), {}, name);
+  }
 });
 
 test('rejects overlapping claim chains instead of joining them transitively', () => {

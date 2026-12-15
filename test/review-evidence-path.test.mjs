@@ -70,6 +70,10 @@ test('automatic judgments expose a receipt-bound evidence action and compact exa
   assert.equal(path.openSource, 'honestweek view --demo --page "replay.html?session=ss-aaaaaaaaaaaa#~ev-aaaaaaaaaaaa"');
   assert.match(html, /Copy source command/);
   assert.match(html, /Your judgment/);
+  assert.match(html, /Download private checkpoint/);
+  const checkpointButton = html.indexOf("evidenceNode('button', 'Download private checkpoint'");
+  assert.ok(html.indexOf('honestweek-review-checkpoint.json') < checkpointButton);
+  assert.ok(html.indexOf('Resume from checkpoint') < checkpointButton);
   assert.match(html, /confirm honestweek-review-checkpoint\.json/i);
   assert.match(html, /saveCheckpoint\.click\(\)/);
   assert.match(path.command, /^honestweek problems --finding pf-aaaaaaaaaaaa --demo$/);

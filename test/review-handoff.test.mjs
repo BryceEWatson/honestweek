@@ -36,6 +36,10 @@ test('handoff controls exist only for automatic review and start with no recipie
   assert.match(html, /max-height:24rem;overflow:auto/);
   assert.match(html, /min-width:0/);
   assert.match(html, /type="text"[^>]+inputmode="numeric"[^>]+pattern="\[1-9\]\\d\{0,8\}"/);
+  assert.match(html, /data-handoff-picked-count[^>]*aria-live="polite"[^>]*>0 items selected\./);
+  assert.equal((html.match(/>Preview selected handoff<\/button>/g) ?? []).length, 1);
+  assert.match(html, /data-handoff-preview-selected[^>]+disabled[^>]*>Preview selected handoff<\/button>/);
+  assert.match(html, /data-handoff-preview[^>]+tabindex="-1"/);
   assert.match(html, /disabled[^>]*>Download curated Markdown/);
 });
 
@@ -93,8 +97,16 @@ test('recipient script builds only allowlisted check tasks and validates public 
     "showTab('share')",
     "typeof inspectJudgmentEvidence === 'function'",
     "inspectJudgmentEvidence(key, button)",
+    "by('[data-handoff-picked-count]').textContent = selected.length + ' item'",
+    "by('[data-handoff-preview-selected]').disabled = selected.length === 0",
+    "preview.focus({ preventScroll: true })",
+    "preview.scrollIntoView({ block: 'start' })",
     "row.scrollIntoView({ block: 'center' })",
   ]) assert.ok(handoffScript.includes(required), required);
+  assert.ok(handoffScript.indexOf("preview.focus({ preventScroll: true })")
+    < handoffScript.indexOf("preview.scrollIntoView({ block: 'start' })"));
+  assert.ok(handoffScript.indexOf("by('[data-handoff-download]').disabled = invalid || items.length === 0")
+    < handoffScript.indexOf("by('[data-handoff-preview-selected]').disabled = selected.length === 0"));
   assert.ok(handoffScript.indexOf("row.querySelector('[data-handoff-select]').checked = true")
     < handoffScript.indexOf("row.scrollIntoView({ block: 'center' })"));
   assert.doesNotMatch(handoffScript, /openAutomaticQueue|showTab\('adjudicate'\)/);

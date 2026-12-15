@@ -94,7 +94,10 @@ test('resume controls render only for a valid automatic review and explain the p
   assert.equal(resumeControls({}), '');
   assert.equal(resumeControls({ automatic: { snapshot: 'short' } }), '');
   const html = resumeControls({ automatic: { schema: 'honestweek.automatic/1', snapshot: SNAPSHOT } });
-  assert.match(html, /Save private checkpoint/);
+  assert.match(html, /Download private checkpoint/);
+  const downloadButton = html.indexOf('id="download-resume"');
+  assert.ok(html.indexOf('honestweek-review-checkpoint.json') < downloadButton);
+  assert.ok(html.indexOf('Resume from checkpoint') < downloadButton);
   assert.match(html, /Resume from checkpoint/);
   assert.match(html, /<button class="button" type="button" id="choose-resume"/);
   assert.match(html, /id="resume-state"[^>]+role="status"/);
