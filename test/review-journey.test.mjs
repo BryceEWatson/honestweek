@@ -34,6 +34,12 @@ test('a newcomer can reconstruct the example from real lookup and replay receipt
   }
   assert.match(guide.limit, /inferred/i);
   assert.match(guide.next, /replay .*--demo/);
+  assert.match(guide.brief, / brief "#12" --demo$/);
+  const intro = run('find', '--demo');
+  assert.ok(intro.includes(guide.brief) && intro.indexOf(guide.brief) < intro.indexOf(guide.next));
+  const summary = run('brief', '#12', '--demo');
+  assert.match(summary, /inferred/i);
+  assert.match(summary, /stale/i);
   assert.throws(() => run('find', '--walkthrough'), e => /--demo/.test(e.stderr));
   assert.throws(() => run('find', '--demo', '--walkthrough', 'another'), e => e.status === 1);
 });
