@@ -116,6 +116,7 @@ test('automatic overview samples one initial card per pattern and labels safe co
   assert.match(html, /data-draft-overview/);
   assert.match(html, /Saved run counts stay unchanged until you rerun the review/);
   assert.match(html, new RegExp(`data-draft-shortlist-key="${base.key}"`));
+  assert.match(html, /\.automatic-draft\[hidden\]\{display:none\}/);
   assert.match(html, /See all 4/);
 });
 
