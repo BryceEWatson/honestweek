@@ -107,6 +107,8 @@ With `--review-out` I can keep a [private Review dashboard, evidence and judgmen
 
 I can follow a request from a pull request to its recorded outcome with `honestweek find --demo --walkthrough`. For a shorter review, I add `--attention` to `problems --review --review-out <new folder>`. I can jump to a check that failed again, unfold repeated observations and preview the exact Markdown before I share it.
 
+For [automatic review](docs/automatic-review.md), I use `honestweek problems --demo --review --auto-review --review-out ../review`. I get a smaller decision list when the evidence supports setting aside resource observations. It includes spot checks. I can inspect every finding and correct any decision. No model runs and no records leave my computer.
+
 I use `honestweek evaluate` and [the private evaluation workflow](docs/review-decisions.md) to check for missed completion claims. It samples messages from sessions with and without warnings. I keep the detector results separate while I read the evidence.
 
 ## Where your data goes
