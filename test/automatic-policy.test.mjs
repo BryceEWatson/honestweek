@@ -345,14 +345,17 @@ test('check-only recovery requires an exact current pass after the completed fai
     laterEvent: passed.stepId,
   }];
   const trace = [
-    { event: failed.stepId, session: failed.sessionId, at: failed.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: failed.scope, receipt: failed.receipt },
-    { event: passed.stepId, session: passed.sessionId, at: passed.at, kind: 'action', result: 'passed', reason: 'passed-current', scope: passed.scope, receipt: passed.receipt },
+    { event: failed.stepId, session: failed.sessionId, at: failed.at, endAt: failed.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: failed.scope, receipt: failed.receipt },
+    { event: passed.stepId, session: passed.sessionId, at: passed.at, endAt: passed.at, kind: 'action', result: 'passed', reason: 'passed-current', scope: passed.scope, receipt: passed.receipt },
   ];
   const report = checkReport(followUp, [failed, passed], trace);
   const output = deriveAutomatic(report);
 
   assert.deepEqual(output.checks, [{ index: 0, disposition: 'recovered', reason: 'later-pass-check-only' }]);
 
+  const noEnd = structuredClone(report);
+  delete noEnd.trace[0].endAt;
+  assert.equal(deriveAutomatic(noEnd).checks[0].disposition, 'needs-review');
   const explicitUnknown = structuredClone(report);
   explicitUnknown.trace[0].endAt = null;
   assert.equal(deriveAutomatic(explicitUnknown).checks[0].disposition, 'needs-review',
@@ -389,7 +392,7 @@ test('a latest exact failed retry is a confirmed fact, not a recovery', () => {
     evidenceEvent: first.stepId, laterEvent: latest.stepId,
   }];
   const trace = [first, latest].map((row) => ({
-    event: row.stepId, session: row.sessionId, at: row.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: row.scope, receipt: row.receipt,
+    event: row.stepId, session: row.sessionId, at: row.at, endAt: row.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: row.scope, receipt: row.receipt,
   }));
 
   assert.deepEqual(deriveAutomatic(checkReport(followUp, [first, latest], trace)).checks,
@@ -422,8 +425,8 @@ test('partial, changed, overlapping, unreadable and unreceipted checks all stay 
     if (variant.removeReceipt) delete passed.receipt;
     rows.push(failed, passed);
     trace.push(
-      { event: failed.stepId, session: failed.sessionId, at: failed.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: failed.scope, receipt: failed.receipt },
-      { event: passed.stepId, session: passed.sessionId, at: passed.at, kind: 'action', result: 'passed', reason: 'passed-current', scope: passed.scope, ...(passed.receipt ? { receipt: passed.receipt } : {}) },
+      { event: failed.stepId, session: failed.sessionId, at: failed.at, endAt: failed.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: failed.scope, receipt: failed.receipt },
+      { event: passed.stepId, session: passed.sessionId, at: passed.at, endAt: passed.at, kind: 'action', result: 'passed', reason: 'passed-current', scope: passed.scope, ...(passed.receipt ? { receipt: passed.receipt } : {}) },
     );
     followUp.push({
       kind: 'failed-recovery', session: failed.sessionId, event: failed.stepId, at: failed.at,
@@ -507,4 +510,29 @@ test('settling every spot check on the same population does not request replacem
   const after = deriveAutomatic(report);
   assert.equal(after.rows.filter(row => row.audit || row.manual).length, 0);
   assert.equal(after.rows.filter(row => row.source === 'human').length, 3);
+});
+
+test('a useful human decision survives a gap only when the same evidence returns', async () => {
+  const { compareReview } = await import('../lib/review/progress.mjs');
+  const { reviewHistory, carryOutstanding } = await import('../lib/review/automatic.mjs');
+  const original = finding(301, 'cache-miss', { decision: 'useful', judgedAt: at(910) });
+  const first = reportFor([original]);
+  first.automatic = deriveAutomatic(first);
+  const absent = reportFor([], { rules: [ruleFor(original.pattern)], createdAt: at(1100) });
+  const past = reviewHistory(first);
+  compareReview(absent, first, '', new Map());
+  carryOutstanding(absent, past);
+  absent.automatic = deriveAutomatic(absent);
+  const prior = reviewHistory(absent);
+  assert.equal(prior.get(original.key), first.automatic.rows[0].fingerprint);
+  for (const modified of [false, true]) {
+    const current = reportFor([finding(301, 'cache-miss')], { createdAt: at(1200) });
+    if (modified) current.trace[0].receipt.digest = 'f'.repeat(16);
+    const hash = deriveAutomatic(current).rows[0].fingerprint;
+    compareReview(current, absent, '', new Map(), new Set(prior.get(original.key) === hash ? [] : [original.key]));
+    assert.equal(current.findings[0].decision, modified ? 'unjudged' : 'useful');
+    assert.equal(current.findings[0].judgedAt, modified ? null : original.judgedAt);
+  }
+  absent.outstanding[0].decision = 'routine';
+  assert.throws(() => reviewHistory(absent));
 });
