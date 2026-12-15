@@ -136,6 +136,10 @@ test('the demo text opens with a short evidence summary; real briefs opt in and 
   assert.ok(top.trimEnd().split('\n').length <= 15, top);
   assert.doesNotMatch(top, /;/);
 
+  const cut = briefText({ ...o, tests: { ...o.tests, diffCut: true } }, 'honestweek');
+  assert.doesNotMatch(cut.slice(0, cut.indexOf('\nThe change')), /added assertion line/);
+  assert.match(cut, /cut\): assertion lines \+6/);
+
   const check = o.checks.items[0];
   const mixed = briefText({
     ...o,
