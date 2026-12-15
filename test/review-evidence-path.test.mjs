@@ -113,6 +113,9 @@ test('automatic overview samples one initial card per pattern and labels safe co
   assert.equal((html.match(/class="automatic-route"/g) ?? []).length, 1);
   assert.match(html, /Example service · claim-after-check · 2026-12-04/);
   assert.match(html, /data-automatic-open-evidence-key=/);
+  assert.match(html, /data-draft-overview/);
+  assert.match(html, /Saved run counts stay unchanged until you rerun the review/);
+  assert.match(html, new RegExp(`data-draft-shortlist-key="${base.key}"`));
   assert.match(html, /See all 4/);
 });
 

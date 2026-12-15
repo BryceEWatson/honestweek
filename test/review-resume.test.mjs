@@ -20,6 +20,7 @@ class FakeElement {
     this.dataset = {};
     this.files = [];
     this.listeners = new Map();
+    this.hidden = false;
   }
 
   addEventListener(name, handler) {
@@ -50,6 +51,9 @@ function harness({ confirmImport = true, extraUnchanged = 0 } = {}) {
     '#resume-state': new FakeElement(),
     '#resume-message': new FakeElement(),
     '#resume-summary': new FakeElement(),
+    '[data-draft-overview]': new FakeElement(),
+    '[data-draft-overview-count]': new FakeElement(),
+    '[data-draft-overview-note]': new FakeElement(),
     '#download-worksheet': new FakeElement(),
   };
   const extraRows = Array.from({ length: extraUnchanged }, (_, index) => {
@@ -62,6 +66,9 @@ function harness({ confirmImport = true, extraUnchanged = 0 } = {}) {
     Object.assign(new FakeElement('useful'), { dataset: { key: 'pf-bbbbbbbbbbbb', version: 'bbbbbbbbbbbbbbbbbbbbbbbb' } }),
     ...extraRows.map((row) => Object.assign(new FakeElement('useful'), { dataset: row })),
   ];
+  const shortlist = selects.map((select) => Object.assign(new FakeElement(), {
+    dataset: { draftShortlistKey: select.dataset.key }, hidden: true,
+  }));
   const data = { report: { automatic: { schema: 'honestweek.automatic/1', snapshot: SNAPSHOT } }, worksheetText: worksheet };
   const downloads = [];
   const rewrite = (select) => {
@@ -75,14 +82,15 @@ function harness({ confirmImport = true, extraUnchanged = 0 } = {}) {
   const context = {
     data,
     by: (selector) => elements[selector] ?? null,
-    all: (selector) => selector === '[data-judgment]' ? selects : [],
+    all: (selector) => selector === '[data-judgment]' ? selects
+      : selector === '[data-draft-shortlist-key]' ? shortlist : [],
     download: (...args) => downloads.push(args),
     Event: class { constructor(type, options = {}) { this.type = type; Object.assign(this, options); } },
     confirm: () => confirmImport,
     JSON,
   };
   vm.runInNewContext(`(() => { ${resumeScript}\n})()`, context);
-  return { data, downloads, elements, selects };
+  return { data, downloads, elements, selects, shortlist };
 }
 
 function upload(element, name, text) {
@@ -136,8 +144,32 @@ test('checkpoint download is inert, snapshot-bound, and tracks saved versus unsa
     'the page does not claim the browser completed the compatible judgments.txt download');
 });
 
+test('live overview distinguishes draft judgments from saved counts and reverses cleanly', () => {
+  const { elements, selects, shortlist } = harness();
+  assert.equal(elements['[data-draft-overview-count]'].textContent, '1 of 2 judged · 1 unjudged');
+  assert.match(elements['[data-draft-overview-note]'].textContent, /matches the saved run/i);
+  assert.equal(shortlist[0].hidden, true);
+  assert.equal(shortlist[1].hidden, false);
+  assert.equal(shortlist[1].textContent, 'Current draft: useful');
+
+  selects[0].value = 'wrong';
+  selects[0].dispatchEvent(new Event('change'));
+  assert.equal(elements['[data-draft-overview-count]'].textContent, '2 of 2 judged · 0 unjudged');
+  assert.match(elements['[data-draft-overview-note]'].textContent, /differs from the saved run/i);
+  assert.equal(shortlist[0].hidden, false);
+  assert.equal(shortlist[0].textContent, 'Current draft: wrong');
+
+  selects[0].value = 'unjudged';
+  selects[0].dispatchEvent(new Event('change'));
+  assert.equal(elements['[data-draft-overview-count]'].textContent, '1 of 2 judged · 1 unjudged');
+  assert.match(elements['[data-draft-overview-note]'].textContent, /matches the saved run/i);
+  assert.equal(shortlist[0].hidden, true);
+  assert.equal(elements['#resume-state'].dataset.state, 'saved');
+  assert.doesNotMatch(elements['#resume-state'].textContent, /unsaved/i);
+});
+
 test('checkpoint import restores exact decisions without changing the automatic review', async () => {
-  const { data, elements, selects } = harness();
+  const { data, elements, selects, shortlist } = harness();
   const automaticBefore = JSON.stringify(data.report.automatic);
   const checkpoint = JSON.stringify({
     schema: 'honestweek.review-checkpoint/1',
@@ -152,6 +184,17 @@ test('checkpoint import restores exact decisions without changing the automatic 
   assert.match(elements['#resume-message'].textContent, /rerun/i);
   assert.match(elements['#resume-summary'].textContent,
     /1 change restored: pf-aaaaaaaaaaaa → routine\. 1 unchanged\. 0 currently unjudged\./i);
+  assert.equal(elements['[data-draft-overview-count]'].textContent, '2 of 2 judged · 0 unjudged');
+  assert.match(elements['[data-draft-overview-note]'].textContent, /differs from the saved run/i);
+  assert.equal(shortlist[0].textContent, 'Current draft: routine');
+  assert.equal(shortlist[0].hidden, false);
+  selects[0].value = 'wrong';
+  selects[0].dispatchEvent(new Event('change'));
+  assert.equal(elements['#resume-state'].dataset.state, 'unsaved');
+  selects[0].value = 'routine';
+  selects[0].dispatchEvent(new Event('change'));
+  assert.equal(elements['#resume-state'].dataset.state, 'saved');
+  assert.match(elements['#resume-state'].textContent, /Checkpoint loaded/i);
   assert.equal(JSON.stringify(data.report.automatic), automaticBefore, 'frozen routing is not recomputed or edited in the page');
 });
 

@@ -53,6 +53,8 @@ test('ranked suggestions are deduplicated, explained, and stay separate from the
   const suggestions = [...html.matchAll(/data-handoff-suggestion="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(suggestions, ['pf-private-two', 'pf-private-one']);
   assert.match(html, /Suggested checks/);
+  assert.match(html, /no more than one item from any linked group, and each uses a different primary pattern/);
+  assert.equal((html.match(/data-handoff-toggle="[^"]+" aria-pressed="false">Add to handoff/g) ?? []).length, 2);
   assert.match(html, /Why suggested: Spot-check this rule before relying on automatic routing\./);
   assert.match(html, /Why suggested: It is linked to another concern that needs a person to reconcile the evidence\./);
   assert.match(html, /All handoff candidates/);
@@ -94,6 +96,12 @@ test('recipient script builds only allowlisted check tasks and validates public 
     "download(markdown, 'text/markdown;charset=utf-8', 'honestweek-curated-handoff.md')",
     "all('[data-handoff-add]')",
     "button.dataset.handoffAdd",
+    "all('[data-handoff-toggle]')",
+    "button.dataset.handoffToggle",
+    "select.checked = !select.checked",
+    "button.textContent = included ? 'Remove from handoff' : 'Add to handoff'",
+    "button.setAttribute('aria-pressed', String(included))",
+    "row.querySelector('[data-handoff-select]').checked = true",
     "showTab('share')",
     "typeof inspectJudgmentEvidence === 'function'",
     "inspectJudgmentEvidence(key, button)",
@@ -107,8 +115,12 @@ test('recipient script builds only allowlisted check tasks and validates public 
     < handoffScript.indexOf("preview.scrollIntoView({ block: 'start' })"));
   assert.ok(handoffScript.indexOf("by('[data-handoff-download]').disabled = invalid || items.length === 0")
     < handoffScript.indexOf("by('[data-handoff-preview-selected]').disabled = selected.length === 0"));
-  assert.ok(handoffScript.indexOf("row.querySelector('[data-handoff-select]').checked = true")
-    < handoffScript.indexOf("row.scrollIntoView({ block: 'center' })"));
+  const toggleStart = handoffScript.indexOf("all('[data-handoff-toggle]').forEach((button) => button.addEventListener('click'");
+  const addStart = handoffScript.indexOf("all('[data-handoff-add]').forEach((button) => button.addEventListener('click'");
+  assert.ok(toggleStart < addStart);
+  assert.doesNotMatch(handoffScript.slice(toggleStart, addStart), /showTab|scrollIntoView|\.focus/);
+  assert.ok(handoffScript.indexOf("row.querySelector('[data-handoff-select]').checked = true", addStart)
+    < handoffScript.indexOf("row.scrollIntoView({ block: 'center' })", addStart));
   assert.doesNotMatch(handoffScript, /openAutomaticQueue|showTab\('adjudicate'\)/);
   assert.doesNotMatch(handoffScript, /finding\.note|finding\.session|sourceKey/);
   assert.equal(handoffScript.split('Reproduce one failure, identify what must change before another attempt').length - 1, 1,
