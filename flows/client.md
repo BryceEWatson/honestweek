@@ -16,4 +16,8 @@ A separate flow for work you did for someone else: a light, printable report of 
 
 4. **Shape it for the reader** *(optional; `honestweek.reader.json`)*: when you know who the report is for, write their profile from evidence, never from a hunch dressed as fact. Put their questions first as sections (prefer `"select": { "issues": [...] }` with the issue numbers they filed or asked for, which git can check against commit messages) and set `"format": { "note": true }` if they read updates in a shared document. Give every section and guidance line a `source`: `their-words` or `your-notes` with a `ref` saying where, or `guess`. Follow the profile's `guidance` when writing items, and never change a status, date or number to suit a reader. See `docs/reader-profiles.md`.
 
+5. **Draft the accompanying message.** I check the latest request the user supplied for this client and period. If it still calls for a decision, I put a short **Your decision** block first in the draft. I name the choice, what it changes and any date the client actually gave. I keep its source in the private working notes so the user can verify it. I leave the block out when the request is missing, ambiguous or already settled. Planned work alone doesn't establish a request.
+   - I follow with what reached the main branch and what's planned, using the checked report. I only call a change live with separate release evidence. I keep the request out of the verified report and the items file.
+   - I show the complete message before handoff. I leave out unrelated accounts, internal references and private source text. If the reader has a short note, I use that as the starting draft and leave the generated file intact.
+
 The user reads the report and sends it themselves.

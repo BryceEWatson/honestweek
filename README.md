@@ -327,6 +327,7 @@ When a fresh agent session reviews a pull request, it usually learns about the c
 
 ```bash
 honestweek brief '#210'                    # the brief, as text
+honestweek brief '#210' --summary          # start with the evidence and its limits
 honestweek brief '#210' --json             # everything, as honestweek.brief/1 JSON
 honestweek brief '#210' --evidence-only    # without the author agent's own words
 honestweek brief '#210' --head <sha> --base <sha> --issue 206

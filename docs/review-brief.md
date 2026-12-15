@@ -21,6 +21,14 @@ A pull request here means a GitHub pull request in one of your configured reposi
 
 Every row says how it's known, with the evidence words honestweek uses everywhere: recorded (a log line or git says so), derived (worked out from recorded facts only), inferred (a named rule's reading, which can be wrong), missing (nothing here can tell), and ambiguous (the facts fit more than one way). An inferred row names its rule, and a row built from several facts takes the weakest of their words. The author agent's own words appear only as quoted claims to check, and `--evidence-only` leaves them out.
 
+When I'm short on time, I start with the evidence I can repeat and what I still need to check.
+
+```bash
+honestweek brief '#210' --summary
+```
+
+This adds a short summary when there's evidence to summarize. If all recorded checks are stale, it tells me to rerun them on the latest revision. The demo includes the summary automatically. The flag changes only the text. The JSON stays the same.
+
 ## How it finds a pull request offline
 
 It never asks GitHub, so it works the pull request out from git and the logs, and says how:
