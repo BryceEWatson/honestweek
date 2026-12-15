@@ -20,11 +20,11 @@ Keep the previous folder for history. Use the same review that produced the work
 
 ### Inspect, pause and hand off
 
-The first cards show up to five different patterns. Open Inspect evidence to check the underlying events. The summary describes what a rule detected. Use local history when the original wording matters. Close the dialog to return to the same selection.
+The first cards show up to five different patterns. Within the same priority and review status, linked findings come first. Each group gets at most one card. I can inspect the shared timeline and switch between individual findings without changing the others. Findings can share a recorded event. I also link a claim to a failed test it cites when exactly one flagged test edit falls between the failure and the claim in the same session. The claim must follow the failed check's finish within ten minutes. This is a navigation limit, not a confidence score. Ambiguous source records and overlapping sequences don't qualify. The sequence alone can't establish motive or cause. All findings keep their original receipts, decisions and queue positions in the full list. Open Inspect evidence to check the underlying events. The summary describes what a rule detected. Use local history when the original wording matters. Close the dialog to return to the same selection.
 
 In Judgments, choose Save private checkpoint and confirm the download finished. To continue in a fresh browser, open the same report, choose Resume from checkpoint and select that JSON file. Keep it private. A checkpoint restores draft decisions. Use the worksheet and rerun command above to update the report. A matching snapshot catches accidental mix-ups but cannot authenticate the author. Only open files you trust.
 
-Choose Add to handoff on a manual judgment or select checks in Share. Read the exact Markdown before downloading. The private report maps each reference to its source. Agree on the work privately or enter a public pull request number you have verified is suitable for the recipient. The number is supplied by you and the report cannot verify it. The selection is temporary and separate from the checkpoint. Nothing is sent.
+The suggested checks in Share follow the first cards. Nothing starts selected. Choose Add to handoff on a manual judgment, use the button inside its evidence dialog or select checks in Share. Read the exact Markdown before downloading. The private report maps each reference to its source. Agree on the work privately or enter a public pull request number you have verified is suitable for the recipient. The number is supplied by you and the report cannot verify it. The selection is temporary and separate from the checkpoint. Nothing is sent.
 
 ### Optional second opinion
 

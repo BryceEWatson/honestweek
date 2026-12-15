@@ -120,6 +120,50 @@ test('the text stays near 80 lines, ends capped lists with a pointer to --json, 
   assert.match(t20, /Next: .* replay cc-/);
 });
 
+test('the demo text opens with a short evidence summary; real briefs opt in and JSON stays unchanged', async () => {
+  const o = await json(['#14'], DEMO_WEEK);
+  const t = briefText(o, 'honestweek');
+  const top = t.slice(0, t.indexOf('\nThe change'));
+  assert.match(top, /\nSafe to repeat\n/);
+  assert.match(top, /The local record identifies 1 author session \(inferred, brief\.author-session\)\./);
+  assert.match(top, /The local record contains 1 check recorded as passed \(inferred, shell\.test\)\./);
+  assert.match(top, /The git diff identifies 1 changed test file and 6 added assertion lines \(inferred, brief\.test-diff\)\./);
+  assert.match(top, /\nStill unverified\n/);
+  assert.match(top, /The only recorded check is stale because an edit to the change came after it \(derived\)\./);
+  assert.match(top, /Whether it landed isn't confirmed by GitHub\. The local brief infers a landing \(inferred, brief\.landed-subject\)\./);
+  assert.match(top, /Remote CI and GitHub reviews aren't checked because this brief reads no network\./);
+  assert.ok(top.trimEnd().split('\n').length <= 14, top);
+  assert.doesNotMatch(top, /;/);
+
+  const check = o.checks.items[0];
+  const mixed = briefText({
+    ...o,
+    demo: false,
+    change: { ...o.change, landed: null },
+    checks: {
+      total: 3,
+      items: [
+        { ...check, event: 'failed-check', result: 'failed', tests: { passed: 2, failed: 1 }, currency: { state: 'current', evidence: 'derived', why: 'none-seen' } },
+        { ...check, event: 'edit-stale', currency: { state: 'stale', evidence: 'derived', why: 'edit' } },
+        { ...check, event: 'commit-stale', currency: { state: 'stale', evidence: 'derived', why: 'commit' } }
+      ]
+    }
+  }, 'honestweek', true);
+  const mixedTop = mixed.slice(0, mixed.indexOf('\nThe change'));
+  assert.match(mixedTop, /1 recorded check was recorded as failed\. The Checks section names each receipt\./);
+  assert.match(mixedTop, /2 of 3 recorded checks are stale for more than one reason\. The Checks section names each receipt\./);
+  assert.match(mixedTop, /Remote CI and GitHub reviews aren't checked because this brief reads no network\./);
+  assert.doesNotMatch(mixedTop, /infers a landing|;/);
+
+  const real = (await asked(['#20'])).out;
+  assert.doesNotMatch(real, /\nSafe to repeat\n|\nStill unverified\n/);
+  const realSummary = (await asked(['#20', '--summary'])).out;
+  assert.match(realSummary, /\nSafe to repeat\n[\s\S]*\nStill unverified\n/);
+  const raw = await asked(['#14', '--json'], DEMO_WEEK);
+  assert.equal(raw.code, 0, raw.err);
+  assert.doesNotMatch(raw.out, /"Safe to repeat"|"Still unverified"/);
+});
+
 test('--evidence-only drops the author\'s words, and says so', async () => {
   const o = await json(['#23', '--evidence-only']);
   assert.equal(o.claims, null);
@@ -135,7 +179,7 @@ test('--head, --base, --issue and --repo reach the brief; other commands refuse 
   assert.equal(o.change.head.evidence, 'recorded');
   assert.deepEqual(o.asked.issues.items.map((x) => [x.number, x.evidence]), [[30, 'recorded']]);
   assert.ok(o.notes.items.some((n) => n.kind === 'head-differs'));
-  for (const opt of [['--head', 'abc1234'], ['--evidence-only'], ['--repo', 'x']]) {
+  for (const opt of [['--head', 'abc1234'], ['--evidence-only'], ['--summary'], ['--repo', 'x']]) {
     const r = await asked(['#20', ...opt], FX_WEEK, 'find');
     assert.equal(r.code, 1);
     assert.match(r.err, /unknown option/);
@@ -252,7 +296,7 @@ test('the text says how many steps came after it landed, and when a check ran on
 test('brief --help keeps its options to itself, and the command runs from the package', () => {
   const r = spawnSync(process.execPath, [BIN, 'brief', '--help'], { encoding: 'utf8', env: withoutUserConfig() });
   assert.equal(r.status, 0);
-  for (const s of ['--head', '--base', '--issue', '--repo', '--evidence-only', 'gh pr view N --json headRefOid,baseRefOid,closingIssuesReferences', "It isn't a review and gives no verdict", 'When it finds a session behind the pull request, the text answer ends with']) assert.ok(r.stdout.includes(s), s);
+  for (const s of ['--head', '--base', '--issue', '--repo', '--evidence-only', '--summary', 'gh pr view N --json headRefOid,baseRefOid,closingIssuesReferences', "It isn't a review and gives no verdict", 'When it finds a session behind the pull request, the text answer ends with']) assert.ok(r.stdout.includes(s), s);
   // The brief's rows carry no page of their own, so its help doesn't say they do.
   assert.doesNotMatch(r.stdout, /names its page/);
   const demo = spawnSync(process.execPath, [BIN, 'brief', '#14', '--demo', '--json'], { encoding: 'utf8', env: withoutUserConfig(), timeout: 120e3 });

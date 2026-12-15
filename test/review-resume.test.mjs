@@ -41,7 +41,7 @@ class FakeElement {
   closest() { return null; }
 }
 
-function harness({ confirmImport = true } = {}) {
+function harness({ confirmImport = true, extraUnchanged = 0 } = {}) {
   const elements = {
     '[data-review-resume]': new FakeElement(),
     '#download-resume': new FakeElement(),
@@ -49,13 +49,20 @@ function harness({ confirmImport = true } = {}) {
     '#import-resume': new FakeElement(),
     '#resume-state': new FakeElement(),
     '#resume-message': new FakeElement(),
+    '#resume-summary': new FakeElement(),
     '#download-worksheet': new FakeElement(),
   };
+  const extraRows = Array.from({ length: extraUnchanged }, (_, index) => {
+    const suffix = String(index).padStart(12, '0');
+    return { key: `pf-extra-${suffix}`, version: `version-${suffix}-fixed` };
+  });
+  const worksheet = WORKSHEET + extraRows.map((row) => `${row.key} useful ${row.version}\n`).join('');
   const selects = [
     Object.assign(new FakeElement('unjudged'), { dataset: { key: 'pf-aaaaaaaaaaaa', version: 'abcdefghijklmnopqrstuvwx' } }),
     Object.assign(new FakeElement('useful'), { dataset: { key: 'pf-bbbbbbbbbbbb', version: 'bbbbbbbbbbbbbbbbbbbbbbbb' } }),
+    ...extraRows.map((row) => Object.assign(new FakeElement('useful'), { dataset: row })),
   ];
-  const data = { report: { automatic: { schema: 'honestweek.automatic/1', snapshot: SNAPSHOT } }, worksheetText: WORKSHEET };
+  const data = { report: { automatic: { schema: 'honestweek.automatic/1', snapshot: SNAPSHOT } }, worksheetText: worksheet };
   const downloads = [];
   const rewrite = (select) => {
     data.worksheetText = data.worksheetText.split(/\r?\n/).map((line) => {
@@ -93,6 +100,7 @@ test('resume controls render only for a valid automatic review and explain the p
   assert.match(html, /id="resume-state"[^>]+role="status"/);
   assert.match(html, /id="import-resume"[^>]+type="file"[^>]+accept="\.json,application\/json"/);
   assert.match(html, /routing counts stay unchanged until you rerun/i);
+  assert.match(html, /id="resume-summary"[^>]+max-height:12rem;overflow:auto/);
   assert.doesNotMatch(html, new RegExp(SNAPSHOT));
 });
 
@@ -137,9 +145,38 @@ test('checkpoint import restores exact decisions without changing the automatic 
   assert.equal(selects[0].value, 'routine');
   assert.equal(selects[1].value, 'useful');
   assert.equal(elements['#resume-state'].dataset.state, 'saved');
-  assert.match(elements['#resume-message'].textContent, /restored 2 rows, including unjudged findings/i);
+  assert.match(elements['#resume-message'].textContent, /1 change restored/i);
   assert.match(elements['#resume-message'].textContent, /rerun/i);
+  assert.match(elements['#resume-summary'].textContent,
+    /1 change restored: pf-aaaaaaaaaaaa → routine\. 1 unchanged\. 0 currently unjudged\./i);
   assert.equal(JSON.stringify(data.report.automatic), automaticBefore, 'frozen routing is not recomputed or edited in the page');
+});
+
+test('checkpoint summary names every changed key and actual decision, with unchanged and unjudged separate', async () => {
+  const { elements } = harness();
+  const checkpoint = JSON.stringify({
+    schema: 'honestweek.review-checkpoint/1',
+    snapshot: SNAPSHOT,
+    worksheet: WORKSHEET
+      .replace('pf-aaaaaaaaaaaa unjudged', 'pf-aaaaaaaaaaaa wrong')
+      .replace('pf-bbbbbbbbbbbb useful', 'pf-bbbbbbbbbbbb unjudged'),
+  });
+  await upload(elements['#import-resume'], 'checkpoint.json', checkpoint);
+  assert.equal(elements['#resume-summary'].textContent,
+    '2 changes restored: pf-aaaaaaaaaaaa → wrong, pf-bbbbbbbbbbbb → unjudged. 0 unchanged. 1 currently unjudged.');
+});
+
+test('checkpoint summary does not enumerate unchanged unjudged rows in a large restore', async () => {
+  const { data, elements } = harness({ extraUnchanged: 100 });
+  const checkpoint = JSON.stringify({
+    schema: 'honestweek.review-checkpoint/1', snapshot: SNAPSHOT,
+    worksheet: data.worksheetText.replace('pf-bbbbbbbbbbbb useful', 'pf-bbbbbbbbbbbb unjudged'),
+  });
+  await upload(elements['#import-resume'], 'checkpoint.json', checkpoint);
+  assert.equal(elements['#resume-summary'].textContent,
+    '1 change restored: pf-bbbbbbbbbbbb → unjudged. 101 unchanged. 2 currently unjudged.');
+  assert.doesNotMatch(elements['#resume-summary'].textContent, /pf-aaaaaaaaaaaa|pf-extra-/,
+    'unchanged rows are counted, not listed');
 });
 
 test('import rejects stale, partial, duplicate, malformed, and oversized content without partial changes', async () => {
@@ -162,6 +199,7 @@ test('import rejects stale, partial, duplicate, malformed, and oversized content
     assert.deepEqual(selects.map((select) => select.value), ['unjudged', 'useful'], name);
     assert.equal(elements['#resume-state'].dataset.state, 'error', name);
     assert.match(elements['#resume-state'].textContent + elements['#resume-message'].textContent, /could not be loaded/i, name);
+    assert.equal(elements['#resume-summary'].textContent, '', name);
   }
 
   const { data, elements } = harness();
@@ -169,6 +207,7 @@ test('import rejects stale, partial, duplicate, malformed, and oversized content
   await elements['#import-resume'].emit('change');
   assert.equal(data.worksheetText, WORKSHEET);
   assert.equal(elements['#resume-state'].dataset.state, 'error');
+  assert.equal(elements['#resume-summary'].textContent, '');
 });
 
 test('checkpoint import discards untrusted comments instead of persisting raw content', async () => {
@@ -183,6 +222,7 @@ test('checkpoint import discards untrusted comments instead of persisting raw co
   assert.doesNotMatch(data.worksheetText, /<img|onerror/);
   assert.match(data.worksheetText, /# Edit the middle word only/);
   assert.match(elements['#resume-state'].textContent + elements['#resume-message'].textContent, /checkpoint/i);
+  assert.match(elements['#resume-summary'].textContent, /pf-bbbbbbbbbbbb → unsure/);
 });
 
 test('checkpoint import asks before replacing unsaved in-page edits', async () => {
@@ -198,6 +238,7 @@ test('checkpoint import asks before replacing unsaved in-page edits', async () =
   assert.equal(selects[0].value, 'wrong');
   assert.equal(elements['#resume-state'].dataset.state, 'unsaved');
   assert.match(elements['#resume-message'].textContent, /not replaced/i);
+  assert.equal(elements['#resume-summary'].textContent, '');
 });
 
 test('resume script does not persist browser state or raw HTML', () => {

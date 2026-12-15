@@ -70,6 +70,8 @@ test('automatic judgments expose a receipt-bound evidence action and compact exa
   assert.equal(path.openSource, 'honestweek view --demo --page "replay.html?session=ss-aaaaaaaaaaaa#~ev-aaaaaaaaaaaa"');
   assert.match(html, /Copy source command/);
   assert.match(html, /Your judgment/);
+  assert.match(html, /confirm honestweek-review-checkpoint\.json/i);
+  assert.match(html, /saveCheckpoint\.click\(\)/);
   assert.match(path.command, /^honestweek problems --finding pf-aaaaaaaaaaaa --demo$/);
   assert.doesNotMatch(JSON.stringify(path), /rawText|transcript|prompt/i);
 
@@ -108,6 +110,39 @@ test('automatic overview samples one initial card per pattern and labels safe co
   assert.match(html, /Example service · claim-after-check · 2026-12-04/);
   assert.match(html, /data-automatic-open-evidence-key=/);
   assert.match(html, /See all 4/);
+});
+
+test('linked manual rows share one initial card and a chronological timeline but keep distinct judgments', () => {
+  const report = automaticReport();
+  const first = report.findings[0];
+  first.pattern = 'claim-contradicts-evidence';
+  first.related = report.trace[0].event;
+  const second = { ...first, key: 'pf-bbbbbbbbbbbb', event: 'ev-dddddddddddd', related: undefined,
+    pattern: 'test-tampering', at: '2026-12-04T11:59:30.000Z', note: 'An assertion was removed.' };
+  report.findings.push(second);
+  report.trace.push({ event: second.event, session: second.session, at: second.at, kind: 'action' },
+    { event: first.event, session: first.session, at: first.at, kind: 'message' });
+  for (const [i, row] of report.trace.entries()) row.receipt = {
+    kind: 'log-record', sourceId: first.session, offset: i * 16, length: 16, digest: 'a'.repeat(16),
+  };
+  const check = report.trace[0];
+  check.endAt = '2026-12-04T11:59:01.000Z';
+  report.verification.rows.push({ sessionId: first.session, stepId: check.event, kind: 'test-result',
+    state: 'failed', result: 'failed', at: check.at, receipt: check.receipt });
+  report.automatic.rows.push({ ...report.automatic.rows[0], key: second.key, event: second.event });
+  const html = renderDashboard(report, '', { attention: true });
+  const data = dataOf(html);
+  assert.equal((html.match(/class="automatic-route"/g) ?? []).length, 1);
+  assert.match(html, /2 linked findings/);
+  assert.deepEqual(data.linkedGroups[0].keys.slice().sort(), [first.key, second.key]);
+  const timeline = data.linkedGroups[0].timeline;
+  assert.deepEqual(timeline.map(point => point.event), [first.related, second.event, first.event, report.trace[1].event]);
+  assert.ok(timeline.some(point => point.detail.includes('1 failed')));
+  assert.match(html, /An assertion was removed/);
+  for (const { key } of report.findings) assert.ok(html.includes('data-judgment data-key="' + key + '"'));
+  assert.equal(data.report.automatic.rows.filter(row => row.manual).length, 2);
+  assert.deepEqual(data.report.findings.map(f => f.decision), ['unjudged', 'unjudged']);
+  assert.doesNotThrow(() => new Script([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1]));
 });
 
 test('non-automatic rendering stays byte-identical and gains no evidence-path payload', () => {

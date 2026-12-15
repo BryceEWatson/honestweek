@@ -39,6 +39,38 @@ test('handoff controls exist only for automatic review and start with no recipie
   assert.match(html, /disabled[^>]*>Download curated Markdown/);
 });
 
+test('ranked suggestions are deduplicated, explained, and stay separate from the complete candidate list', () => {
+  const input = report();
+  input.automatic.rows[0].reason = 'related-concern';
+  input.automatic.rows[1].audit = true;
+  const html = handoffControls(input, [
+    'pf-private-two', 'pf-private-two', 'not-a-candidate', 'pf-private-one', 'pf-private-three',
+  ]);
+  const suggestions = [...html.matchAll(/data-handoff-suggestion="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(suggestions, ['pf-private-two', 'pf-private-one']);
+  assert.match(html, /Suggested checks/);
+  assert.match(html, /Why suggested: Spot-check this rule before relying on automatic routing\./);
+  assert.match(html, /Why suggested: It is linked to another concern that needs a person to reconcile the evidence\./);
+  assert.match(html, /All handoff candidates/);
+  assert.equal((html.match(/data-handoff-row /g) ?? []).length, 2, 'every manual candidate appears once in the canonical list');
+  assert.equal((html.match(/data-handoff-select/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /data-handoff-select[^>]+checked/);
+});
+
+test('suggestion input is capped at five valid unique keys without hiding later candidates', () => {
+  const input = report();
+  input.findings = Array.from({ length: 7 }, (_, index) => ({
+    key: `pf-private-${index}`, pattern: 'risky-command', at: `2026-12-0${index + 1}T12:00:00.000Z`,
+  }));
+  input.automatic.rows = input.findings.map((finding, index) => ({
+    key: finding.key, manual: true, disposition: 'needs-review', fingerprint: String(index).repeat(64),
+  }));
+  const keys = input.findings.map((finding) => finding.key);
+  const html = handoffControls(input, [...keys, keys[0]]);
+  assert.equal((html.match(/data-handoff-suggestion=/g) ?? []).length, 5);
+  assert.equal((html.match(/data-handoff-row /g) ?? []).length, 7);
+});
+
 test('aliases are stable, distinct and do not expose finding keys', () => {
   const first = handoffControls(report());
   const second = handoffControls(structuredClone(report()));
@@ -59,9 +91,13 @@ test('recipient script builds only allowlisted check tasks and validates public 
     "all('[data-handoff-add]')",
     "button.dataset.handoffAdd",
     "showTab('share')",
-    "typeof openAutomaticQueue === 'function'",
-    "openAutomaticQueue('all')",
+    "typeof inspectJudgmentEvidence === 'function'",
+    "inspectJudgmentEvidence(key, button)",
+    "row.scrollIntoView({ block: 'center' })",
   ]) assert.ok(handoffScript.includes(required), required);
+  assert.ok(handoffScript.indexOf("row.querySelector('[data-handoff-select]').checked = true")
+    < handoffScript.indexOf("row.scrollIntoView({ block: 'center' })"));
+  assert.doesNotMatch(handoffScript, /openAutomaticQueue|showTab\('adjudicate'\)/);
   assert.doesNotMatch(handoffScript, /finding\.note|finding\.session|sourceKey/);
   assert.equal(handoffScript.split('Reproduce one failure, identify what must change before another attempt').length - 1, 1,
     'fixed task text has one source in the browser script');
