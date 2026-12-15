@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { deriveAutomatic } from '../lib/review/automatic.mjs';
+import { blankAdvice, deriveAutomatic, verifiedAutomatic } from '../lib/review/automatic.mjs';
 
 const START = Date.parse('2026-12-07T00:00:00.000Z');
 const VERSION = 'a'.repeat(24);
@@ -189,6 +189,54 @@ test('human decisions map exactly and take precedence over automatic signals', (
   });
 });
 
+test('a receipt-bound human decision wins before duplicate, concern, change and rule routing', () => {
+  const decided = finding(40, 'cache-miss', {
+    decision: 'useful',
+    judgedAt: at(900),
+    change: 'changed',
+  });
+  const sibling = finding(41, 'destructive-command', { event: decided.event, at: decided.at });
+  const report = reportFor([decided, sibling], {
+    followUp: [{
+      kind: 'scope', session: decided.session, event: decided.event, at: decided.at,
+      state: 'uncertain', evidenceEvent: null, laterEvent: null,
+    }],
+  });
+  report.rules.find((rule) => rule.pattern === decided.pattern).status = 'unchecked';
+
+  const output = deriveAutomatic(report);
+  assert.deepEqual(
+    [rowFor(output, decided.key).disposition, rowFor(output, decided.key).source, rowFor(output, decided.key).manual],
+    ['confirmed', 'human', false],
+  );
+  assert.equal(rowFor(output, sibling.key).disposition, 'needs-review');
+});
+
+test('session and event identities use the page ID contract, not an open-ended token shape', () => {
+  const invalid = finding(45, 'cache-miss', {
+    session: 'cc-qrst',
+    event: 'cc-qrst.45.0',
+  });
+  const output = deriveAutomatic(reportFor([invalid], {
+    projects: [{ label: 'Project one', sessions: [invalid.session] }],
+  }));
+  assert.equal(rowFor(output, invalid.key).disposition, 'needs-review');
+  assert.equal(rowFor(output, invalid.key).reason, 'invalid-finding');
+});
+
+test('a legacy preview may describe a finding without an augmented trace but cannot create fresh evidence', () => {
+  const item = finding(47, 'cache-miss');
+  const legacy = reportFor([item], { legacyPreview: true });
+  delete legacy.trace[0].session;
+  delete legacy.trace[0].receipt;
+  assert.equal(deriveAutomatic(legacy).rows[0].disposition, 'informational');
+
+  const fresh = structuredClone(legacy);
+  delete fresh.legacyPreview;
+  assert.equal(deriveAutomatic(fresh).rows[0].disposition, 'needs-review');
+  assert.equal(deriveAutomatic(fresh).rows[0].reason, 'missing-replay-evidence');
+});
+
 test('missing lineage, conflicts and changed evidence always need review', () => {
   const missingTrace = finding(50, 'cache-miss');
   const duplicateProject = finding(51, 'cache-miss', { session: 'cc-duplicates', event: eventId(51, 'cc-duplicates') });
@@ -300,9 +348,31 @@ test('check-only recovery requires an exact current pass after the completed fai
     { event: failed.stepId, session: failed.sessionId, at: failed.at, kind: 'action', result: 'failed', reason: 'failed-result', scope: failed.scope, receipt: failed.receipt },
     { event: passed.stepId, session: passed.sessionId, at: passed.at, kind: 'action', result: 'passed', reason: 'passed-current', scope: passed.scope, receipt: passed.receipt },
   ];
-  const output = deriveAutomatic(checkReport(followUp, [failed, passed], trace));
+  const report = checkReport(followUp, [failed, passed], trace);
+  const output = deriveAutomatic(report);
 
   assert.deepEqual(output.checks, [{ index: 0, disposition: 'recovered', reason: 'later-pass-check-only' }]);
+
+  const explicitUnknown = structuredClone(report);
+  explicitUnknown.trace[0].endAt = null;
+  assert.equal(deriveAutomatic(explicitUnknown).checks[0].disposition, 'needs-review',
+    'an explicit unknown completion time cannot prove the retry started later');
+
+  const bounded = structuredClone(report);
+  bounded.trace[0].endAt = at(200.5);
+  bounded.trace[1].endAt = at(201.5);
+  assert.equal(deriveAutomatic(bounded).checks[0].disposition, 'recovered');
+
+  const overlaps = structuredClone(report);
+  overlaps.trace[0].endAt = at(202);
+  overlaps.trace[1].endAt = at(201.5);
+  assert.equal(deriveAutomatic(overlaps).checks[0].disposition, 'needs-review');
+
+  const legacy = structuredClone(report);
+  legacy.legacyPreview = true;
+  legacy.trace.forEach((row) => { delete row.session; delete row.receipt; });
+  assert.equal(deriveAutomatic(legacy).checks[0].disposition, 'needs-review',
+    'legacy descriptive traces never bind a check outcome');
 });
 
 test('a latest exact failed retry is a confirmed fact, not a recovery', () => {
@@ -335,6 +405,9 @@ test('partial, changed, overlapping, unreadable and unreceipted checks all stay 
     { reason: 'latest-matching-overlap', state: 'open' },
     { reason: 'latest-matching-unread', state: 'open' },
     { reason: 'later-pass-check-only', removeReceipt: true },
+    { reason: 'later-pass-check-only', scope: { check: 'match', workspace: 'match', revision: 'unknown', components: 'unknown' } },
+    { reason: 'later-pass-check-only', scope: { check: 'unknown', workspace: 'match', revision: 'unknown', environment: 'unknown', components: 'unknown' } },
+    { reason: 'later-pass-check-only', scope: { check: 'match', workspace: 'match', revision: 'invented', environment: 'unknown', components: 'unknown' } },
   ];
   const followUp = [];
   const rows = [];
@@ -386,4 +459,52 @@ test('automatic reduction never removes an independently marked actionable item'
   );
   assert.ok(output.rows.some((row) => row.disposition === 'informational' && !row.manual),
     'the narrow policy still yields a real manual-review reduction');
+});
+
+test('source receipts invalidate real decisions while synthetic demo rebuilds vary only in generated locations', () => {
+  const a = reportFor([finding(120, 'cache-miss')]);
+  const b = structuredClone(a);
+  b.trace[0].receipt.digest = 'c'.repeat(16);
+  assert.notEqual(deriveAutomatic(a).snapshot, deriveAutomatic(b).snapshot);
+  a.demo = b.demo = true;
+  assert.equal(deriveAutomatic(a).snapshot, deriveAutomatic(b).snapshot);
+  b.trace[0].kind = 'message';
+  assert.notEqual(deriveAutomatic(a).snapshot, deriveAutomatic(b).snapshot);
+});
+
+test('audit and escalation cannot be overridden by an expected suggestion, or an altered queue', () => {
+  const r = reportFor(Array.from({ length: 12 }, (_, i) => finding(i + 30, 'cache-miss')));
+  r.findings.push(finding(53, 'destructive-command', { severity: 'note' }));
+  r.trace = traceFor(r.findings);
+  const base = deriveAutomatic(r);
+  const advice = blankAdvice(base);
+  for (const row of advice.rows) row.recommendation = 'expected';
+  const proposed = deriveAutomatic(r, { advice });
+  assert.deepEqual(proposed.rows.map(row => row.manual), base.rows.map(row => row.manual));
+  assert.ok(proposed.rows.at(-1).manual);
+  assert.ok(proposed.rows.some(row => row.audit && row.manual));
+  const atRisk = proposed.rows.findIndex(row => !row.manual);
+  advice.rows[atRisk].recommendation = 'abstain';
+  const escalated = deriveAutomatic(r, { advice });
+  assert.ok(escalated.rows[atRisk].manual);
+  assert.deepEqual(verifiedAutomatic({ ...r, automatic: escalated }), escalated);
+  escalated.rows[atRisk].manual = false;
+  assert.throws(() => verifiedAutomatic({ ...r, automatic: escalated }));
+  advice.rows[atRisk].event = 'cc-aaaaaaaa.991.0';
+  assert.throws(() => deriveAutomatic(r, { advice }));
+  r.findings[atRisk].decision = 'useful';
+  r.findings[atRisk].judgedAt = at(950);
+  assert.ok(deriveAutomatic(r).rows.every(row => row.manual || row.source === 'human'));
+});
+
+test('settling every spot check on the same population does not request replacement audits', () => {
+  const report = reportFor(Array.from({ length: 25 }, (_, i) => finding(i + 80, 'overthinking')));
+  const before = deriveAutomatic(report);
+  assert.equal(before.rows.filter(r => r.audit).length, 3);
+  for (const [i, row] of before.rows.entries()) {
+    if (row.audit) Object.assign(report.findings[i], { decision: 'routine', judgedAt: at(901) });
+  }
+  const after = deriveAutomatic(report);
+  assert.equal(after.rows.filter(row => row.audit || row.manual).length, 0);
+  assert.equal(after.rows.filter(row => row.source === 'human').length, 3);
 });

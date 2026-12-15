@@ -33,8 +33,8 @@ function finding(index, decision = 'unjudged', severity = 'look') {
   const letter = String.fromCharCode(97 + index);
   return {
     key: `pf-${letter.repeat(12)}`,
-    session: `ss-${letter.repeat(12)}`,
-    event: `ev-${letter.repeat(12)}`,
+    session: index === 0 ? 'cc-abcdefgh' : `ss-${letter.repeat(12)}`,
+    event: index === 0 ? 'cc-abcdefgh.200.0' : `ev-${letter.repeat(12)}`,
     version: VERSION,
     decision,
     severity,
@@ -113,7 +113,7 @@ test('blank labels are evidence-bound and blind to automatic decisions and queue
   assert.equal(blank.schema, LABEL_SCHEMA);
   assert.equal(blank.snapshot, automatic.snapshot);
   assert.equal(blank.reviewerRole, 'independent');
-  assert.deepEqual(blank.rows, automatic.rows.map((row) => ({
+  assert.deepEqual([...blank.rows].sort((a, b) => a.key.localeCompare(b.key)), automatic.rows.map((row) => ({
     key: row.key,
     session: row.session,
     event: row.event,
@@ -240,7 +240,7 @@ test('treatment manual work is the union of manual review and spot audits on unr
   });
 });
 
-test('paired measured effort stays separate from case counts and is never inferred', () => {
+test('paired reported effort stays separate from case counts and is never inferred', () => {
   const report = reportFixture();
   const automatic = automaticFor(report);
   const effort = {
@@ -254,7 +254,8 @@ test('paired measured effort stays separate from case counts and is never inferr
   const result = compareAutomatic({ report, automatic, labels: labelsFor(report, automatic), effort });
 
   assert.deepEqual(result.workload.effort, {
-    status: 'measured',
+    status: 'reported',
+    limit: 'Self-reported pairs. Coverage, timing and inclusion of audits and corrections are unverified.',
     pairs: 2,
     baseline: { activeSeconds: 540, touches: 15 },
     treatment: { activeSeconds: 390, touches: 11 },

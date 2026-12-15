@@ -194,6 +194,12 @@ test('an automatic report adds overview and per-finding judgment filters without
   assert.match(html, /Automatic review/i);
   assert.match(html, /id="automatic-disposition-filter"/);
   assert.match(html, /id="automatic-audit-filter"/);
+  assert.match(html, />All findings<\/span><strong>/);
+  assert.match(html, />Set aside<\/span><strong>/);
+  assert.match(html, />Priority decisions<\/span><strong>/);
+  assert.match(html, />Note decisions<\/span><strong>/);
+  assert.doesNotMatch(html, /Routine note/);
+  assert.match(html, /--auto-review --demo --since review\.json --judgments judgments\.txt/);
   for (const disposition of DISPOSITIONS) {
     assert.match(html, new RegExp(`value="${disposition}"`));
     assert.match(html, new RegExp(`data-automatic-disposition="${disposition}"`));
@@ -203,4 +209,18 @@ test('an automatic report adds overview and per-finding judgment filters without
   }
   assert.match(html, /data-automatic-manual="(?:true|false)"/);
   assert.match(html, /data-automatic-audit="(?:true|false)"/);
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  for (const stale of [
+    "by('#judgment-search').value = ''",
+    "by('#judgment-project-filter').value = ''",
+    "by('#automatic-disposition-filter').value = ''",
+  ]) assert.ok(script.includes(stale), stale);
+  for (const queue of ['set-aside', 'priority', 'notes', 'audit', 'all', 'reviewed']) {
+    assert.ok(script.includes(`queue === '${queue}'`) || html.includes(`data-automatic-queue="${queue}"`), queue);
+  }
+  assert.match(script, /members\.filter\(row => !row\.hidden\)\.length \+ ' of ' \+ members\.length \+ ' matching/);
+
+  const legacy = renderDashboard({ ...report, legacyPreview: true }, sheet, { attention: true });
+  assert.match(legacy, /data-automatic-legacy/);
+  assert.match(legacy, /Preview from saved event references\.\s*<\/strong> No fresh receipt verification\./);
 });
