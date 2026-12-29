@@ -142,6 +142,97 @@ test('problems --session answers from saved results outside the window, and says
   assert.doesNotMatch(t.out, /Open it on the page|Next:/);
 });
 
+const CHECKS_ONLY = { ...CONFIG, saveResults: { on: true, history: false } };
+
+function savedExample() {
+  const { saved } = savedFolder(CHECKS_ONLY);
+  const f = payload.result.patterns.find((p) => p.id === 'cache-miss').findings[0];
+  const file = join(saved, CHECKS_SUB, `${findSaved(saved, f.session).day}.json`);
+  const day = JSON.parse(readFileSync(file, 'utf8'));
+  return { saved, file, day, row: day.findings.find((x) => x.key === payload.keys.get(f)) };
+}
+
+test('--finding opens the key --session printed outside the dates, redacted again and with no window priority or replay', async () => {
+  const { saved, file, day, row } = savedExample();
+  row.note = 'A sampleword in a note.';
+  row.rule = 'problems.example';
+  day.rules.push({ id: row.rule, text: 'A sampleword in a saved rule.' });
+  writeFileSync(file, JSON.stringify(day));
+  const config = { ...CHECKS_ONLY, redaction: { ...CONFIG.redaction, terms: [...CONFIG.redaction.terms, 'sampleword'] } };
+  const session = JSON.parse((await ask(['--session', row.session, '--json'], { saved, config })).out);
+  const want = session.patterns.flatMap((p) => p.findings).find((f) => f.key === row.key);
+  const r = await ask(['--finding', want.key, '--json'], { saved, config });
+  assert.equal(r.code, 0, r.err);
+  const o = JSON.parse(r.out);
+  assert.deepEqual(o.saved, session.session.saved);
+  assert.equal(o.finding, want.key);
+  assert.deepEqual(o.findings, [{ ...want, lastAt: row.lastAt ?? null, recordedSteps: [], stepsRecorded: null }]);
+  assert.equal(o.pattern.id, row.pattern);
+  assert.equal(o.pattern.priority, null);
+  assert.equal(o.pattern.count, 1);
+  assert.deepEqual(o.certainty.findings, { [want.evidence]: 1 });
+  assert.deepEqual(o.timeline.byDay, [{ day: want.at.slice(0, 10), findings: 1, worthALook: want.severity === 'look' ? 1 : 0 }]);
+  assert.ok(o.cause.general.looksLike && o.fix.mitigation.length);
+  assert.deepEqual(o.fix.fixTests, []);
+  assert.match(o.rules[row.rule], /\[redacted:term\] in a saved rule/);
+  assert.doesNotMatch(r.out, /sampleword/);
+  const t = await ask(['--finding', want.key], { saved, config });
+  assert.equal(t.code, 0, t.err);
+  assert.match(t.out, /from saved results\./);
+  assert.match(t.out, /Saved on 17 Mar 2025 by honestweek/);
+  assert.match(t.out, /> A \[redacted:term\] in a note\./);
+  assert.doesNotMatch(t.out, /sampleword|Open it on the page|Next:|finding\(s\) in this window|Tests of this fix in the window/);
+});
+
+test('--finding uses the same newest day as --session, even when the older copy alone has that key', async () => {
+  const { saved, file, day, row } = savedExample();
+  // Saving in two timezones can put the same session on two days.
+  const earlier = new Date(Date.parse(day.day) - 86400000).toISOString().slice(0, 10);
+  const old = { ...day, day: earlier, sessions: day.sessions.filter((s) => s.key === row.session), findings: [{ ...row, note: 'An earlier copy.' }] };
+  writeFileSync(join(saved, CHECKS_SUB, `${earlier}.json`), JSON.stringify(old));
+  const options = { saved, config: CHECKS_ONLY };
+  const session = JSON.parse((await ask(['--session', row.session, '--json'], options)).out);
+  const want = session.patterns.flatMap((p) => p.findings).find((f) => f.key === row.key);
+  assert.equal(want.note.quoted, row.note);
+  const args = ['--finding', want.key, '--json'];
+  const hit = await ask(args, options);
+  assert.equal(hit.code, 0, hit.err);
+  assert.deepEqual(JSON.parse(hit.out).findings[0].note, want.note);
+  day.findings = day.findings.filter((f) => f.key !== row.key);
+  writeFileSync(file, JSON.stringify(day));
+  const stale = await ask(args, options);
+  assert.equal(stale.code, 1);
+  assert.equal(stale.out, '');
+  assert.match(stale.err, /No finding in this window/);
+});
+
+test('--finding refuses disabled or ambiguous saved results, and a live match still wins', async () => {
+  const { saved, file, day, row } = savedExample();
+  const args = ['--finding', row.key, '--json'];
+  const off = await ask(args, { saved, config: { ...CONFIG, saveResults: { on: false } } });
+  assert.equal(off.code, 1);
+  assert.match(off.err, /No finding in this window/);
+  day.findings.push({ ...row });
+  writeFileSync(file, JSON.stringify(day));
+  const duplicate = await ask(args, { saved });
+  assert.equal(duplicate.code, 1);
+  assert.equal(duplicate.out, '');
+  assert.match(duplicate.err, /More than one saved finding/);
+  const live = await ask(args, { saved, from: d.week.from, to: d.week.to, config: CHECKS_ONLY });
+  assert.equal(live.code, 0, live.err);
+  assert.ok(JSON.parse(live.out).findings[0].zoomPage);
+});
+
+test('--finding refuses a key only the saved copy has when its session is in this window', async () => {
+  const { saved, file, day, row } = savedExample();
+  row.key = 'pf-aaaaaaaaaaaa';
+  writeFileSync(file, JSON.stringify(day));
+  const r = await ask(['--finding', row.key], { saved, from: d.week.from, to: d.week.to, config: CHECKS_ONLY });
+  assert.equal(r.code, 1);
+  assert.equal(r.out, '');
+  assert.match(r.err, /No finding in this window/);
+});
+
 test('a session whose log is gone is answered from what was saved, and says so', async () => {
   const { saved } = savedFolder();
   const own = [...payload.h.claudeIds].find(([, id]) => id === SESSION_IDS.windowsCi.toLowerCase());
